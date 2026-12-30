@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L08: Design Tradeoffs — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l08"
+  data-title="L08: Design Tradeoffs"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements the 5 videos in <strong>L08: Design Tradeoffs</strong>
+        (<code>c8s1v1</code>–<code>c8s1v5</code>). Explore dynamic power scaling ($P = \alpha C V_{DD}^2 f$),
+        trigger voltage-scaling power blowups, and compare Ripple-Carry, Carry-Select, and Carry-Lookahead
+        adder delay-vs-area tradeoffs. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c8s1v1 – c8s1v5</span>
+        <h2>1. Power Dissipation &amp; Adder Architecture Tradeoffs</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Power &amp; Adder Tradeoffs">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c8s1v1 – c8s1v5</span>
+            <h3>Exercise 1: Dynamic Power ($C V_{DD}^2 f$) &amp; Adder Architecture Tradeoff Lab</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Tune activity factor $\alpha$, switched capacitance $C$, supply voltage $V_{DD}$, and clock frequency $f$
+          to observe quadratic $V_{DD}^2$ power scaling, then compare $N$-bit Ripple-Carry, Carry-Select, and
+          Carry-Lookahead adders on a live delay-vs-area chart.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Dynamic power dissipation:</strong> $P_{\text{dyn}} = \alpha C V_{DD}^2 f$, where $\alpha \in [0,1]$ is the activity factor, $C$ is total switched capacitance (e.g., $N_{\text{nodes}} \cdot C_{\text{node}}$), $V_{DD}$ is supply voltage, and $f$ is clock frequency. Using $\text{nF}$ and $\text{GHz}$, $1\text{ nF} \cdot 1\text{ GHz} = 1\text{ F/s}$, so $P = \alpha C_{\text{nF}} V_{DD}^2 f_{\text{GHz}}\text{ W}$.</li>
+            <li><strong>Voltage vs. frequency scaling &amp; power saving:</strong> Power grows linearly with $\alpha$, $C$, and $f$, but <strong>quadratically</strong> with $V_{DD}^2$ (e.g., scaling $3.3\text{ V} \to 1.0\text{ V}$ cuts power by $10.89\times$; overclocking by raising both $V_{DD}$ and $f$ blows up power). Per-cycle switching energy is $E_{\text{cycle}} = \alpha C V_{DD}^2$, and clock gating or input latches reduce $\alpha$ toward $0$ on idle modules.</li>
+            <li><strong>Ripple-Carry Adder (RCA, $t_{\text{FA}} = 2$):</strong> Worst-case carry chain (such as $-1 + 1$) ripples through all $N$ full adders: $t_{PD} = N \cdot t_{\text{FA}}$ ($\Theta(N)$) and hardware area $A = N$ FA units ($\Theta(N)$).</li>
+            <li><strong>Carry-Select Adder (CSA, $t_{\text{FA}} = 2,\; t_{\text{MUX}} = 1$):</strong> Splits $N$ bits into $K = \lceil N / B \rceil$ blocks of width $B$; upper blocks compute carry-in $0$ and $1$ in parallel and select via MUXes: $t_{PD} = B \cdot t_{\text{FA}} + \max(0, K - 1)\, t_{\text{MUX}}$, and for $K &gt; 1$ with $N_{\text{upper}} = N - \min(B, N)$, $A = N + N_{\text{upper}} + 0.5(N_{\text{upper}} + K - 1)$.</li>
+            <li><strong>Carry-Lookahead Adder (CLA, $t_{\text{gate}} = 1$):</strong> A generate-propagate ($GP$) tree up and carry ($C$) tree down of depth $L = \max(1, \lceil \log_2 \max(2, N) \rceil)$ yields logarithmic delay $t_{PD} = 2L \cdot t_{\text{gate}}$ ($\Theta(\log N)$) and area $A = N + (N - 1) = 2N - 1$ ($\Theta(N)$).</li>
+            <li><strong>Multiplier tradeoff parallel (c8s1v4–c8s1v5):</strong> Just like adders trade area for $\Theta(\log N)$ latency, carry-save multipliers trade $\Theta(N^2)$ combinational hardware for $\Theta(1)$ pipelined throughput or $\Theta(N)$ sequential area with $\Theta(1/N)$ throughput.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l08/index.js"></script>
+</body>
+</html>

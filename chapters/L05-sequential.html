@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L05: Sequential Logic — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l05"
+  data-title="L05: Sequential Logic"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        These standalone interactive labs supplement the 6 videos in <strong>L05: Sequential Logic</strong>.
+        Compare level-sensitive D-latches against edge-triggered D-registers on live timing waveforms,
+        probe setup and hold violation windows, and verify register-to-register timing budgets under the
+        single-clock synchronous discipline. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c5s1v1 – c5s1v4</span>
+        <h2>1. Digital State, D-Latches &amp; D-Registers</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="D-Latch vs. D-Register">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c5s1v1, c5s1v2, c5s1v3 &amp; c5s1v4</span>
+            <h3>Exercise 1: D-Latch vs. Edge-Triggered D-Register Waveform Lab</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Switch between an edge-triggered D-register, a level-sensitive D-latch, and <strong>Break It</strong>
+          violation scenarios. Drag the data transition edge $t_{\text{edge}}$ relative to the clock edges and step
+          through time to see when $Q$ samples $D$, passes glitches transparently, or goes indeterminate (<code>X</code>).
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Digital state &amp; bi-stability:</strong> Combinational outputs depend only on current inputs; sequential logic stores $K$ bits of state (up to $2^K$ states) using positive feedback loops with two stable states (and a metastable midpoint).</li>
+            <li><strong>Level-sensitive D-latch (2:1 MUX with feedback):</strong> When gate $G = 1$ (open), $Q$ transparently follows $D$ (delayed by $t_{PD}$). When $G = 0$ (closed/memory mode), $Q$ holds the value stored at the falling edge $G: 1 \to 0$. Because $G = 1$ is an interval, leaving $G$ high in a feedback loop lets signals race around repeatedly.</li>
+            <li><strong>Dynamic discipline for a latch:</strong> Using a lenient MUX, $D$ must be stable for $t_{\text{SETUP}} = 2\,t_{PD}$ before $G$ falls ($1 \to 0$) and remain stable for $t_{\text{HOLD}} = t_{PD}$ after $G$ falls so $Q$ is never contaminated.</li>
+            <li><strong>Positive-edge-triggered D-register (master-slave):</strong> Back-to-back latches with opposite clock phases ($G_{\text{master}} = \overline{\text{CLK}}$, $G_{\text{slave}} = \text{CLK}$) ensure no direct path from $D$ to $Q$. On the rising edge ($\text{CLK}: 0 \to 1$), the master closes to sample $D$ while the slave opens; $Q$ holds its old value for at least $t_{CD}$, stabilizes by $t_{PD}$, and remains constant until the next rising edge.</li>
+            <li><strong>Register setup/hold &amp; internal constraint:</strong> $D$ must be valid and stable throughout the forbidden window $[t_{\text{rise}} - t_{\text{SETUP}},\, t_{\text{rise}} + t_{\text{HOLD}})$ around every rising clock edge; violating either bound makes $Q$ indeterminate (<code>X</code>). Internally, safe handoff at the falling edge requires $t_{CD,\text{master}} \ge t_{\text{HOLD},\text{slave}}$.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c5s1v5 &amp; c5s1v6</span>
+        <h2>2. Dynamic Discipline Timing Budget</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="Dynamic Discipline Timing">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c5s1v5 &amp; c5s1v6</span>
+            <h3>Exercise 2: Dynamic Discipline Timing Budget</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Tune clock period $t_{CLK}$, register delays, combinational logic delays, and downstream setup/hold times for
+          a synchronous <code>REG1 &rarr; Comb Logic &rarr; REG2</code> path, or trigger <strong>Break It</strong> presets
+          to observe setup-time and hold-time race-through failures.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Single-clock synchronous discipline:</strong> All registers share one periodic clock with period $t_{CLK}$ (frequency $f = 1/t_{CLK}$), and every combinational cycle is broken by at least one register.</li>
+            <li><strong>Setup-time (max-delay / clock period) constraint:</strong> Downstream <code>REG2</code> must see a stable input at least $t_{\text{SETUP}}$ before the next rising edge:
+              $t_{CLK} \ge t_{PD,\text{reg}} + t_{PD,\text{logic}} + t_{\text{SETUP}}$, giving minimum clock period $t_{CLK,\min} = t_{PD,\text{reg}} + t_{PD,\text{logic}} + t_{\text{SETUP}}$ and maximum combinational delay $t_{PD,\text{logic},\max} = t_{CLK} - t_{PD,\text{reg}} - t_{\text{SETUP}}$.</li>
+            <li><strong>Hold-time (min-delay / race-through) constraint:</strong> After a rising edge, <code>REG2</code>'s input must stay valid at its old value for at least $t_{\text{HOLD}}$:
+              $t_{CD,\text{reg}} + t_{CD,\text{logic}} \ge t_{\text{HOLD}}$. Notice $t_{CLK}$ does <em>not</em> help fix a hold violation! When $t_{CD,\text{logic}} = 0$ (e.g., direct shift register) and $t_{CD,\text{reg}} &lt; t_{\text{HOLD}}$, designers must insert dummy buffers to raise $t_{CD,\text{logic}}$.</li>
+            <li><strong>System input timing constraints (c5s1v6):</strong> An external input feeding combinational logic into a register must obey $t_{\text{SETUP},\text{in}} = t_{PD,\text{logic}} + t_{\text{SETUP},\text{reg}}$ before the rising edge and $t_{\text{HOLD},\text{in}} = \max(0,\, t_{\text{HOLD},\text{reg}} - t_{CD,\text{logic}})$ after the rising edge.</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l05/index.js"></script>
+</body>
+</html>

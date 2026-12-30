@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L06: Finite State Machines — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l06"
+  data-title="L06: Finite State Machines"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        These standalone interactive labs supplement the 6 videos in <strong>L06: Finite State Machines</strong>.
+        Step input sequences through state transition diagrams, inspect state encodings and asynchronous metastability,
+        and synthesize next-state and output logic from truth tables. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c6s1v1 – c6s1v4 &amp; c6s1v6</span>
+        <h2>1. FSM Abstraction, Diagrams &amp; Synchronization</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="FSM Stepper &amp; Encoding">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c6s1v1 – c6s1v4 &amp; c6s1v6</span>
+            <h3>Exercise 1: FSM State-Transition &amp; Encoding Stepper</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Step binary input sequences through Moore and Mealy state diagrams, track $\lceil \log_2 S \rceil$ flip-flop
+          encodings, and test <strong>Break It</strong> mode to trigger unreachable state traps and asynchronous metastability.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>State encoding bits:</strong> An FSM with $S$ states requires $k = \lceil \log_2 S \rceil$ state flip-flops, supplying $2^k$ binary codes and leaving $2^k - S$ unused codes.</li>
+            <li><strong>Well-formed transition rules:</strong> Transitions leaving every state must be <strong>mutually exclusive</strong> (at most one outgoing arc matches any input) and <strong>collectively exhaustive</strong> (every possible input value has a defined transition).</li>
+            <li><strong>Moore vs. Mealy machines:</strong> In a <strong>Moore</strong> machine, outputs depend only on the current state ($Y = f(S)$, written inside state circles). In a <strong>Mealy</strong> machine, outputs depend on both current state and input ($Y = f(S, X)$, written as $X / Y$ on transition arcs).</li>
+            <li><strong>Reachability &amp; state equivalence:</strong> Starting from initial state $S_0$, every reachable state in a $K$-state FSM can be reached in fewer than $K$ transitions. Two states are <strong>equivalent</strong> if they share identical outputs and transition to equivalent states on every input (e.g., merging Roboant's <code>WALL1</code> and <code>CORNER</code> cuts $5 \to 4$ states, saving 1 flip-flop).</li>
+            <li><strong>Asynchronous inputs &amp; metastability:</strong> An unsynchronized input changing inside a register's $t_{\text{SETUP}}/t_{\text{HOLD}}$ window can leave the master latch in an unstable <strong>metastable state</strong> for an unbounded duration. Placing 2+ <strong>quarantine registers</strong> in series isolates the metastable voltage for a full clock cycle $T_{\text{CLK}}$, reducing failure probability exponentially.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Video c6s1v5</span>
+        <h2>2. FSM Synthesis: Truth Tables &amp; State Logic</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="FSM Truth-Table Synth">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c6s1v5</span>
+            <h3>Exercise 2: FSM Truth-Table Synthesizer</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Synthesize 2-bit FSM implementations by filling in the next-state ($S'_1, S'_0$) and output ($Y$) truth-table
+          columns, inspect live Sum-of-Products equations, and test how an unguarded unused state traps the machine.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>FSM truth table dimensions:</strong> With $k$ state bits ($S_{k-1}\dots S_0$) and $m$ input bits, the combinational logic truth table has $2^{k+m}$ rows and $k + n$ output columns ($k$ next-state bits $S'_{k-1}\dots S'_0$ plus $n$ output bits).</li>
+            <li><strong>ROM implementation sizing:</strong> Implementing the truth table as a Read-Only Memory requires $2^{k+m}$ locations of $(k + n)$ bits each, or $2^{k+m}\cdot(k + n)$ total bits; each additional state bit doubles the ROM size.</li>
+            <li><strong>Boolean SOP synthesis:</strong> Each next-state bit $S'_i$ and output bit $Y$ is an independent $(k+m)$-variable Boolean function derived from its Sum-of-Products over $(S_1, S_0, X)$, whose gate complexity depends on the chosen state encoding.</li>
+            <li><strong>Defensive unused-state recovery:</strong> When $S < 2^k$, unused binary state codes (such as <code>11</code> in a 3-state FSM) should transition back to the initial state (<code>00</code>) rather than self-looping in an inescapable trap state after a glitch.</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l06/index.js"></script>
+</body>
+</html>

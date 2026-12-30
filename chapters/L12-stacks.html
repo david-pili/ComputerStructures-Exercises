@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L12: Procedures &amp; Stacks — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l12"
+  data-title="L12: Procedures &amp; Stacks"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements <strong>L12: Procedures &amp; Stacks</strong> (<code>c12s1v1_ver2</code>–<code>c12s1v5_ver1</code>).
+        Configure a procedure call's arguments, locals, and callee-saved registers, step through the Beta activation record
+        lifecycle across <code>SP</code>, <code>BP</code>, and <code>LP</code>, and trigger calling-convention failures to inspect stack corruption.
+        Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c12s1v1 – c12s1v5</span>
+        <h2>1. Activation Records &amp; Calling Convention</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Stack Frame Tracer">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c12s1v1_ver2 – c12s1v5_ver1</span>
+            <h3>Exercise 1: Activation Record &amp; Stack-Frame Tracer</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Choose the number of arguments, local variables, and callee-saved registers, then step through
+          <code>PUSH_ARGS &rarr; CALL &rarr; PROLOGUE &rarr; BODY &rarr; EPILOGUE &rarr; RTN &rarr; DEALLOCATE_ARGS</code>.
+          Toggle "Break It" modes to observe register clobbering, dangling linkage pointers, and unbalanced stack cleanup.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Stack growth &amp; <code>SP</code> (<code>R29</code>):</strong> The Beta stack grows toward <strong>higher addresses</strong>, and <code>SP</code> points to the <strong>first unused stack word</strong> above previously allocated words. <code>PUSH</code> allocates then initializes (<code>ADDC(SP, 4, SP); ST(Rx, -4, SP)</code>); <code>POP</code> loads then deallocates (<code>LD(SP, -4, Rx); SUBC(SP, 4, SP)</code>).</li>
+            <li><strong>Activation record layout relative to <code>BP</code> (<code>R27</code>):</strong> Arguments are pushed in <strong>reverse order</strong> so $\text{arg}_k$ ($k = 0, 1, \dots$) sits at fixed offset $\text{BP} - 12 - 4k$ ($\text{arg}_0$ at $\text{BP} - 12$, $\text{arg}_1$ at $\text{BP} - 16$, $\dots$), $\text{saved LP}$ at $\text{BP} - 8$, $\text{saved BP}$ at $\text{BP} - 4$, $\text{local}_j$ ($j = 0, 1, \dots$) at $\text{BP} + 4j$ ($\text{local}_0$ at $\text{BP} + 0$), and 0-indexed callee-saved register $m = 0, 1, \dots$ above locals at $\text{BP} + 4(\text{locals} + m)$.</li>
+            <li><strong>Frame size &amp; post-prologue <code>SP</code>:</strong> Each slot occupies $4$ bytes, so total frame size $= 4 \cdot (\text{args} + 2 + \text{locals} + \text{savedRegs})$ bytes. After <code>PROLOGUE</code> sets <code>BP = SP</code> and allocates locals + saved registers, $\text{SP} = \text{BP} + 4 \cdot (\text{locals} + \text{savedRegs})$.</li>
+            <li><strong>Shared caller/callee protocol &amp; callee-saves:</strong> Caller pushes arguments in reverse order, calls <code>BR(callee, LP)</code> (saving $\text{PC} + 4$ in <code>LP = R28</code>), and runs <code>DEALLOCATE(args)</code> after return. Callee leaves its return value in <code>R0</code>, preserves all other registers (callee-saves), resets <code>SP</code> via <code>MOVE(BP, SP)</code>, restores <code>BP</code> and <code>LP</code>, and returns via <code>RTN</code> (<code>JMP(LP)</code>).</li>
+            <li><strong>Stack detective &amp; failure modes:</strong> Because <code>BR</code> stores $\text{PC}_{\text{call}} + 4$ into <code>LP</code>, the calling instruction sits at $\text{saved LP} - 4$, and $\text{saved BP}$ holds the caller's frame pointer. Skipping <code>PUSH(LP)</code> lets nested calls clobber <code>LP</code> (wrong <code>RTN</code> target); skipping <code>POP(Rk)</code> clobbers caller registers; skipping <code>MOVE(BP, SP)</code> or <code>DEALLOCATE(args)</code> breaks stack discipline ($\text{SP}_{\text{final}} \ne \text{SP}_{\text{entry}}$).</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l12/index.js"></script>
+</body>
+</html>

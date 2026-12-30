@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L07: Performance Measures — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l07"
+  data-title="L07: Performance Measures"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements <strong>L07: Performance Measures</strong> (<code>c7s1v1</code>–<code>c7s1v4</code>).
+        Draw valid pipelining contours by placing registers along circuit edges, compare latency vs. throughput with
+        configurable register overhead $t_{\text{reg}}$, trigger broken unequal-branch pipelines, and step inputs
+        cycle by cycle. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c7s1v1 – c7s1v4</span>
+        <h2>1. Latency, Throughput &amp; Pipelining Contours</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Pipeline Contours">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c7s1v1 – c7s1v4</span>
+            <h3>Exercise 1: Pipeline Contour &amp; Throughput Explorer</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Click wires on the circuit DAG (or choose a contour preset) to insert or remove pipeline registers, adjust
+          register timing overhead $t_{\text{reg}}$, and step successive inputs $X_0, X_1, X_2, \dots$ diagonally
+          through the pipeline stages.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Latency ($L$) &amp; Throughput ($T$):</strong> Latency is the time from an input arriving to its output becoming valid ($t_{PD}$ unpipelined; $L = K \cdot T_{\text{clk}}$ for a $K$-pipeline). Steady-state throughput is the output rate ($1 / t_{PD}$ unpipelined; $T = 1 / T_{\text{clk}}$ for a $K$-pipeline). Pipelining increases throughput at the cost of equal or greater latency ($L \ge t_{PD,\text{comb}}$).</li>
+            <li><strong>Well-formed $K$-pipeline rule:</strong> An acyclic circuit is a valid $K$-stage pipeline iff <strong>every</strong> directed path from every input to every output crosses the exact same number $K$ of pipeline registers ($\min \text{regs} = \max \text{regs} = K$). Unequal branch register counts mix values from different input generations ($X_i$ with $X_{i-1}$).</li>
+            <li><strong>Contour methodology:</strong> First place a contour across every system output (a 1-pipeline with register-on-output convention), then draw non-intersecting contours between fixed terminal points across intermediate edges in the same direction. Place a register at each contour-edge intersection; isolate the slowest component to minimize $T_{\text{clk}}$.</li>
+            <li><strong>Clock period with register overhead:</strong> If stage $i \in \{1, \dots, K\}$ has critical combinational delay $t_{PD,i}$ and pipeline registers add overhead $t_{\text{reg}} = t_{PD,\text{reg}} + t_{\text{setup}}$, then $T_{\text{clk}} = \max_{1 \le i \le K}(t_{PD,i}) + t_{\text{reg}}$.</li>
+            <li><strong>Pipelined &amp; interleaved bottlenecks:</strong> Replacing an unpipelined bottleneck of delay $t_B$ with a $P$-stage pipelined or $P$-way interleaved module (effective $P$ stages of $\approx t_B / P$ each) requires $P$ contours to pass through that module, inserting matching registers along parallel paths.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l07/index.js"></script>
+</body>
+</html>

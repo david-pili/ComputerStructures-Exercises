@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L11: Compilers — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l11"
+  data-title="L11: Compilers"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements <strong>L11: Compilers</strong> (<code>c11s1v1</code>–<code>c11s1v5</code>).
+        Enter any arithmetic expression or load a lecture preset, step post-order through its Expression AST to watch
+        <code>compile_expr</code> allocate registers and emit Beta assembly, and toggle <strong>Break It</strong> to see
+        single-register clobbering corrupt live operands. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c11s1v1 – c11s1v5</span>
+        <h2>1. Expression AST Compilation &amp; Register Allocation</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="AST to Beta Compiler">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c11s1v1 – c11s1v5</span>
+            <h3>Exercise 1: Expression AST to Beta Assembly Stepper</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Edit an arithmetic expression and step through recursive-descent post-order compilation (left child $\to$ right
+          child $\to$ operator) to trace register lifetimes, Sethi-Ullman demand, and register clobbering.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Compilation &amp; recursive descent (<code>compile_expr</code>):</strong> A compiler translates high-level expressions once into Beta machine instructions. Recursive descent walks the parsed expression AST in <strong>post-order</strong> (compile left operand into $R_a$, compile right operand into $R_b$, then emit the parent ALU op).</li>
+            <li><strong>Leaf &amp; operator code templates:</strong> Small 16-bit signed constants ($-32768$ to $+32767$) load via <code>ADDC(R31, c, Rc)</code> (<code>CMOVE</code>); variables and large constants load via <code>LD(R31, sym, Rc)</code>. Each leaf emits $1$ load and each binary operator emits $1$ ALU instruction, so an unoptimized AST with $N$ nodes emits $N$ Beta instructions.</li>
+            <li><strong>Sethi-Ullman register demand ($SU$):</strong> Every leaf needs $SU = 1$ temporary register. For a binary node with left demand $L$ and right demand $R$, $SU = L + 1$ when $L = R$, and $SU = \max(L, R)$ when $L \neq R$. Note that fixed left-first post-order traversal can require $1$ extra register when $SU(\text{right}) &gt; SU(\text{left})$.</li>
+            <li><strong>Safe reuse vs. register clobbering:</strong> Starting at <code>R1</code>, <code>compile_expr</code> allocates the lowest free temporary register and frees consumed operand registers when emitting a binary ALU op, writing the result back into the left temp register (so two temp subtrees combine as <code>OP(R1, R2, R1)</code> at the root). Writing into a register that still holds an unconsumed live operand—such as forcing all temps into <code>R1</code>, where every leaf load after the first overwrites <code>R1</code> ($\text{leaves} - 1$ clobbers)—<strong>clobbers</strong> the earlier value.</li>
+            <li><strong>Frontend, IR &amp; optimizations:</strong> Modern compilers scan tokens, parse an AST, check types, lower to a Control Flow Graph (CFG), and apply passes—dead code elimination, constant propagation, constant folding, and peephole <code>CMOVE</code>+ALU $\to$ <code>OPC</code>—before register allocation.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l11/index.js"></script>
+</body>
+</html>

@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Unit Tests — ComputerStructures-Exercises Core</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="main-content" style="max-width:860px;margin:2rem auto;">
+    <section class="exercise-card">
+      <div class="exercise-header">
+        <div>
+          <span class="video-ref">Core ES Modules</span>
+          <h3>Unit Test Suite (<code>math.js</code>, <code>coding.js</code>, <code>logic.js</code>, <code>timing.js</code>, &amp; <code>beta.js</code>)</h3>
+        </div>
+        <span id="test-summary" class="status-badge">Running...</span>
+      </div>
+      <div id="test-results"></div>
+    </section>
+  </main>
+  <script type="module">
+    import {
+      evalExpr,
+      checkNumeric,
+      entropy,
+      hammingDist,
+      toBin,
+      toTwos,
+      toSignedMag,
+      groupBinFromLsb,
+      decomposeTwosSum,
+      normalizeWeights,
+      toHex,
+      expectedLength,
+      decomposeExpectedLength,
+      decomposeEntropySum,
+      randInt,
+      pickRandom
+    } from './js/core/math.js';
+    import {
+      buildTrie,
+      findAllDecodings,
+      buildHuffmanCodes,
+      collectTreeCodes,
+      isMinimalMergePair,
+      genCoinBlocks,
+      computeLzw,
+      codebookStats,
+      analyze2DParity,
+      make2DParityGrid,
+      extract2DDataRows
+    } from './js/core/coding.js';
+    import {
+      analyzeStaticDiscipline,
+      evalVtc,
+      simulateRestorationChain,
+      evalSwitchExpr,
+      analyzeCmosNetwork,
+      computePathDelay,
+      evalBoolExpr,
+      generateTruthTable,
+      kmapSpec,
+      validateKmapGroup,
+      analyzeKmapCover
+    } from './js/core/logic.js';
+    import {
+      checkSequentialTiming,
+      maxLogicPd,
+      fsmBitsNeeded,
+      analyzeFsm,
+      stepFsm,
+      computePipelineMetrics,
+      validatePipelineContours,
+      computeDynamicPower,
+      computeAdderMetrics
+    } from './js/core/timing.js';
+    import {
+      BETA_OPCODES,
+      sext16,
+      encodeBeta,
+      decodeBeta,
+      computeBranchTarget,
+      assembleBetaTwoPass,
+      stepTuringMachine,
+      parseExprAst,
+      compileAstToBeta,
+      buildStackFrameLayout,
+      simulateCallSequence,
+      BETA_VECTOR_ILLOP,
+      BETA_VECTOR_XADR,
+      BETA_CONTROL_TABLE,
+      evalBetaControlSignals
+    } from './js/core/beta.js';
+
+    const results = [];
+    function test(name, fn) {
+      try {
+        fn();
+        results.push({ name, ok: true });
+      } catch (e) {
+        results.push({ name, ok: false, err: e.message });
+      }
+    }
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || 'Assertion failed');
+    }
+
+    test('evalExpr supports log2, hex, binary, and arithmetic', () => {
+      assert(Math.abs(evalExpr('log2(52/13)') - 2) < 1e-9);
+      assert(evalExpr('0x7D0') === 2000);
+      assert(evalExpr('0b1010 + 5') === 15);
+      assert(checkNumeric('1/8*log2(8)', 0.375, 1e-6).ok);
+    });
+
+    test('entropy handles zero probabilities safely', () => {
+      assert(Math.abs(entropy([1, 0, 0, 0])) < 1e-9);
+      assert(Math.abs(entropy([0.25, 0.25, 0.25, 0.25]) - 2) < 1e-9);
+    });
+
+    test('two-s complement and signed magnitude edge cases (-128, -0)', () => {
+      assert(toTwos(0b10000000, 8) === -128);
+      assert(toTwos(0b11111111, 8) === -1);
+      assert(toSignedMag(0b10000000, 8) === '-0');
+      assert(toSignedMag(0b00000000, 8) === '0');
+      assert(decomposeTwosSum(0b11111011, 8).includes('-1\\cdot 2^{7}'));
+    });
+
+    test('groupBinFromLsb groups from LSB', () => {
+      assert(groupBinFromLsb(0b11010, 5) === '1 1010');
+      assert(groupBinFromLsb(2000, 12) === '0111 1101 0000');
+      assert(toBin(5, 4) === '0101');
+    });
+
+    test('buildTrie and findAllDecodings detect ambiguity', () => {
+      const good = buildTrie({ A: '11', B: '0', C: '100', D: '101' }, ['A', 'B', 'C', 'D']);
+      assert(good.errors.length === 0);
+      const bad = buildTrie({ A: '0', B: '1', C: '10', D: '11' }, ['A', 'B', 'C', 'D']);
+      assert(bad.errors.length > 0);
+      assert(findAllDecodings({ A: '0', B: '1', C: '10', D: '11' }, '0110', 4).length >= 2);
+    });
+
+    test('Huffman and coin blocking converge toward H(X)', () => {
+      const items = genCoinBlocks(0.125, 2);
+      const codes = buildHuffmanCodes(items);
+      const avg = expectedLength(items.map((it) => ({ p: it.p, code: codes[it.label] })));
+      assert(Math.abs(avg - 1.359375) < 1e-6);
+    });
+
+    test('computeLzw compresses repeating strings', () => {
+      const { steps } = computeLzw('ABABABABA');
+      assert(steps.length === 5);
+    });
+
+    test('codebookStats and hammingDist', () => {
+      assert(hammingDist('1010', '1100') === 2);
+      const st = codebookStats(['000', '111']);
+      assert(st.dmin === 3 && st.detect === 2 && st.correct === 1);
+    });
+
+    test('analyze2DParity pinpoints 1-bit errors and misses 4-bit rectangles', () => {
+      const clean = analyze2DParity([[1, 1, 0, 0], [0, 0, 0, 0], [0, 1, 0, 1], [1, 0, 0, null]]);
+      assert(clean.badRows.length === 0 && clean.badCols.length === 0);
+      const p1 = analyze2DParity([[1, 0, 1, 1], [0, 1, 1, 0], [0, 0, 1, 1], [0, 1, 1, null]]);
+      assert(p1.badRows.length === 1 && p1.badRows[0] === 0 && p1.badCols.length === 1 && p1.badCols[0] === 0);
+      const rect = analyze2DParity([[0, 1, 1, 0], [1, 0, 0, 1], [1, 1, 0, 0], [0, 0, 1, null]]);
+      assert(rect.badRows.length === 0 && rect.badCols.length === 0);
+    });
+
+    test('randInt and pickRandom stay within bounds', () => {
+      for (let i = 0; i < 30; i++) {
+        const r = randInt(2, 5);
+        assert(r >= 2 && r <= 5);
+        assert(['a', 'b', 'c'].includes(pickRandom(['a', 'b', 'c'])));
+      }
+    });
+
+    test('normalizeWeights and toHex handle edge cases', () => {
+      const norm = normalizeWeights([2, 6, 2]);
+      assert(Math.abs(norm[0] - 0.2) < 1e-9 && Math.abs(norm[1] - 0.6) < 1e-9);
+      const zeros = normalizeWeights([0, 0, 0, 0]);
+      assert(zeros.every((p) => Math.abs(p - 0.25) < 1e-9));
+      assert(toHex(2000, 12) === '0x7D0');
+      assert(toHex(0x5a3) === '0x5A3');
+    });
+
+    test('decomposeEntropySum and decomposeExpectedLength format and sum accurately', () => {
+      const eNum = decomposeEntropySum([0.5, 0.25, 0.25, 0]);
+      assert(eNum.terms.length === 3 && Math.abs(eNum.H - 1.5) < 1e-9);
+      const eLbl = decomposeEntropySum([
+        { p: 1 / 2, pLabel: '1/2' },
+        { p: 1 / 2, pLabel: '1/2' }
+      ]);
+      assert(eLbl.expr.includes('(1/2)\\log_2(2)') && Math.abs(eLbl.H - 1) < 1e-9);
+      const dLen = decomposeExpectedLength([
+        { p: 0.5, pLabel: '1/2', code: '0' },
+        { p: 0.5, pLabel: '1/2', code: '10' }
+      ]);
+      assert(Math.abs(dLen.value - 1.5) < 1e-9 && dLen.expr.includes('(1/2)\\cdot 1'));
+    });
+
+    test('isMinimalMergePair and collectTreeCodes handle tie-breaking and bit swaps', () => {
+      const forest = [
+        { id: 1, label: 'A', p: 1 / 6 },
+        { id: 2, label: 'B', p: 1 / 6 },
+        { id: 3, label: 'C', p: 2 / 6 },
+        { id: 4, label: 'D', p: 2 / 6 }
+      ];
+      assert(isMinimalMergePair(forest, 1, 2).ok === true);
+      assert(isMinimalMergePair(forest, 1, 3).ok === false);
+      const root = {
+        left: { label: 'B', p: 0.5, pLabel: '1/2', left: null, right: null },
+        right: { label: 'A', p: 0.5, pLabel: '1/2', left: null, right: null },
+        leftBit: '1',
+        rightBit: '0'
+      };
+      const collected = collectTreeCodes(root);
+      assert(collected[0].label === 'A' && collected[0].code === '0');
+      assert(collected[1].label === 'B' && collected[1].code === '1');
+    });
+
+    test('make2DParityGrid and extract2DDataRows produce valid even parity', () => {
+      const data = [[1, 0, 1], [0, 1, 0], [1, 1, 0]];
+      const grid = make2DParityGrid(data);
+      assert(extract2DDataRows(grid).join(',') === '101,010,110');
+      const clean = analyze2DParity(grid);
+      assert(clean.badRows.length === 0 && clean.badCols.length === 0);
+      grid[1][2] ^= 1;
+      const err = analyze2DParity(grid);
+      assert(err.badRows.length === 1 && err.badRows[0] === 1);
+      assert(err.badCols.length === 1 && err.badCols[0] === 2);
+    });
+
+    test('analyzeStaticDiscipline validates thresholds and computes noise margins', () => {
+      const ok = analyzeStaticDiscipline({ VOL: 0.5, VIL: 1.5, VIH: 3.5, VOH: 4.5 });
+      assert(ok.valid === true);
+      assert(Math.abs(ok.NMH - 1.0) < 1e-9 && Math.abs(ok.NML - 1.0) < 1e-9);
+      assert(Math.abs(ok.forbiddenWidth - 2.0) < 1e-9 && ok.errors.length === 0);
+
+      const badMargin = analyzeStaticDiscipline({ VOL: 1.5, VIL: 1.5, VIH: 3.0, VOH: 2.8 });
+      assert(badMargin.valid === false && badMargin.errors.length >= 2);
+      const negVol = analyzeStaticDiscipline({ VOL: -0.2, VIL: 1.0, VIH: 3.0, VOH: 4.0 });
+      assert(negVol.valid === false);
+    });
+
+    test('evalVtc passes through (VIL, VOH) and (VIH, VOL) with clamping and midGain', () => {
+      const cfg = { VOL: 0.5, VIL: 1.5, VIH: 3.5, VOH: 4.5, VDD: 5.0 };
+      const r0 = evalVtc(0, cfg);
+      const rVil = evalVtc(1.5, cfg);
+      const rMid = evalVtc(2.5, cfg);
+      const rVih = evalVtc(3.5, cfg);
+      const rHi = evalVtc(6.0, cfg);
+      assert(Math.abs(r0.vout - 5.0) < 1e-9 && r0.band === 'L');
+      assert(Math.abs(rVil.vout - 4.5) < 1e-9 && Math.abs(rVil.midGain - (-2.0)) < 1e-9);
+      assert(Math.abs(rMid.vout - 2.5) < 1e-9 && rMid.band === 'FORBIDDEN');
+      assert(Math.abs(rVih.vout - 0.5) < 1e-9 && rVih.band === 'H');
+      assert(Math.abs(rHi.vout - 0.0) < 1e-9);
+      assert(Math.abs(evalVtc(-1.0, cfg).vout - 5.0) < 1e-9);
+    });
+
+    test('simulateRestorationChain restores noisy valid signals and flags forbidden-zone failures', () => {
+      const vtc = { VOL: 0.5, VIL: 1.5, VIH: 3.5, VOH: 4.5, VDD: 5.0 };
+      const good = simulateRestorationChain({
+        vin0: 1.4,
+        stages: 4,
+        noiseSequence: [-0.5, 0.5, 0, 0],
+        vtc
+      });
+      assert(good.stayedValid === true && good.forbiddenStages.length === 0);
+      assert(good.finalBand === 'L' && Math.abs(good.finalVoltage - 0.0913580246913579) < 1e-9);
+
+      const broken = simulateRestorationChain({
+        vin0: 1.4,
+        stages: 3,
+        noiseSequence: [-1.5, 0, 0],
+        vtc
+      });
+      assert(broken.stayedValid === false && broken.forbiddenStages.includes(1));
+      assert(Math.abs(broken.stages[0].vAfterNoise - 3.033333333333333) < 1e-9);
+    });
+
+    test('evalSwitchExpr and analyzeCmosNetwork validate NAND and detect SHORT/FLOAT faults', () => {
+      const nandPullup = { type: 'parallel', children: [{ type: 'pfet', name: 'A' }, { type: 'pfet', name: 'B' }] };
+      const nandPulldown = { type: 'series', children: [{ type: 'nfet', name: 'A' }, { type: 'nfet', name: 'B' }] };
+      assert(evalSwitchExpr(nandPullup, { A: 0, B: 1 }) === true);
+      assert(evalSwitchExpr(nandPulldown, { A: 0, B: 1 }) === false);
+
+      const nand = analyzeCmosNetwork(nandPullup, nandPulldown, ['A', 'B']);
+      assert(nand.isValidComplementary === true && nand.shortCount === 0 && nand.floatCount === 0);
+      assert(nand.rows.map((r) => r.out).join('') === '1110');
+
+      const broken = analyzeCmosNetwork(
+        { type: 'parallel', children: [{ type: 'pfet', name: 'A' }, { type: 'pfet', name: 'B' }] },
+        { type: 'parallel', children: [{ type: 'nfet', name: 'A' }, { type: 'nfet', name: 'B' }] },
+        ['A', 'B']
+      );
+      assert(broken.isValidComplementary === false && broken.shortCount === 2 && broken.floatCount === 0);
+
+      const floatNet = analyzeCmosNetwork(
+        { type: 'series', children: [{ type: 'pfet', name: 'A' }, { type: 'pfet', name: 'B' }] },
+        { type: 'series', children: [{ type: 'nfet', name: 'A' }, { type: 'nfet', name: 'B' }] },
+        ['A', 'B']
+      );
+      assert(floatNet.isValidComplementary === false && floatNet.shortCount === 0 && floatNet.floatCount === 2);
+    });
+
+    test('computePathDelay sums tcd and tpd with decomposed terms', () => {
+      const res = computePathDelay([
+        { name: 'INV1', tcd: 5, tpd: 15 },
+        { name: 'NAND2', tcd: 10, tpd: 30 },
+        { name: 'NOR2', tcd: 8, tpd: 25 }
+      ]);
+      assert(res.tcd === 23 && res.tpd === 70);
+      assert(res.tcdTerms.length === 3 && res.tpdTerms[1].value === 30);
+    });
+
+    test('evalBoolExpr and generateTruthTable support operators and implicit AND', () => {
+      assert(evalBoolExpr("A'B + AB'", { A: 0, B: 1 }) === 1);
+      assert(evalBoolExpr("A'B + AB'", { A: 1, B: 1 }) === 0);
+      assert(evalBoolExpr('!(A & B) | (C ^ 1)', { A: 1, B: 1, C: 0 }) === 1);
+      assert(evalBoolExpr('~A * B + C', { A: 0, B: 1, C: 0 }) === 1);
+
+      const xorRows = generateTruthTable(['A', 'B'], 'A ^ B');
+      assert(xorRows.length === 4 && xorRows.map((r) => r.out).join('') === '0110');
+      const fnRows = generateTruthTable(['A', 'B'], ({ A, B }) => A & B);
+      assert(fnRows.map((r) => r.out).join('') === '0001');
+    });
+
+    test('kmapSpec generates Gray-code grids for 2, 3, and 4 variables', () => {
+      const k2 = kmapSpec(['A', 'B']);
+      assert(k2.grid.flat().join(',') === '0,1,2,3');
+      const k3 = kmapSpec(['A', 'B', 'C']);
+      assert(k3.rowVars.join('') === 'A' && k3.colVars.join('') === 'BC');
+      assert(k3.colCodes.join(',') === '00,01,11,10');
+      assert(k3.grid[0].join(',') === '0,1,3,2' && k3.grid[1].join(',') === '4,5,7,6');
+      const k4 = kmapSpec(['A', 'B', 'C', 'D']);
+      assert(k4.grid[2].join(',') === '12,13,15,14' && k4.grid[3].join(',') === '8,9,11,10');
+    });
+
+    test('validateKmapGroup checks wrap-around power-of-2 implicants and simplifies terms', () => {
+      const tv4 = [1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0]; // corners m0, m2, m8, m10 -> B'D'
+      const cornerWrap = validateKmapGroup([0, 2, 8, 10], ['A', 'B', 'C', 'D'], tv4);
+      assert(cornerWrap.valid === true && cornerWrap.hasZero === false);
+      assert(cornerWrap.term === "B'D'" && cornerWrap.size === 4);
+
+      const zeroErr = validateKmapGroup([0, 1, 2, 3], ['A', 'B', 'C', 'D'], tv4);
+      assert(zeroErr.valid === false && zeroErr.hasZero === true && zeroErr.term === "A'B'");
+
+      const badShape = validateKmapGroup([0, 1, 2], ['A', 'B', 'C', 'D'], [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      assert(badShape.valid === false && badShape.term === null);
+
+      const diag = validateKmapGroup([0, 3], ['A', 'B'], [1, 0, 0, 1]);
+      assert(diag.valid === false && diag.term === null);
+
+      const taut = validateKmapGroup([0, 1, 2, 3], ['A', 'B'], [1, 1, 1, 1]);
+      assert(taut.valid === true && taut.term === '1');
+    });
+
+    test('analyzeKmapCover checks coverage, minimality, and static-1 hazards', () => {
+      // F(A, B, C) = A'B + AC -> minterms 2, 3, 5, 7 (classic MUX static-1 hazard between m3 and m7)
+      const tv = [0, 0, 1, 1, 0, 1, 0, 1];
+      const vars = ['A', 'B', 'C'];
+
+      const minimalHazard = analyzeKmapCover([[2, 3], [5, 7]], tv, vars);
+      assert(minimalHazard.coveredAllOnes === true && minimalHazard.hasZeroError === false);
+      assert(minimalHazard.uncoveredOnes.length === 0 && minimalHazard.isMinimal === true);
+      assert(minimalHazard.hazardPairs.length === 1 && minimalHazard.hazardPairs[0].join(',') === '3,7');
+
+      const hazardFree = analyzeKmapCover([[2, 3], [5, 7], [3, 7]], tv, vars);
+      assert(hazardFree.coveredAllOnes === true && hazardFree.hazardPairs.length === 0);
+      assert(hazardFree.isMinimal === false); // consensus term makes it redundant for minimal SOP
+
+      const nonPrime = analyzeKmapCover([[2, 3], [5], [7]], tv, vars);
+      assert(nonPrime.coveredAllOnes === true && nonPrime.isMinimal === false);
+
+      const incomplete = analyzeKmapCover([[2, 3]], tv, vars);
+      assert(incomplete.coveredAllOnes === false && incomplete.uncoveredOnes.join(',') === '5,7');
+    });
+
+    test('checkSequentialTiming and maxLogicPd verify setup, hold, and boundary cases', () => {
+      const exact = checkSequentialTiming({
+        tClk: 10,
+        tCdReg: 1,
+        tPdReg: 2,
+        tCdLogic: 1,
+        tPdLogic: 6,
+        tSetup: 2,
+        tHold: 2
+      });
+      assert(exact.minTClk === 10 && Math.abs(exact.setupSlack) < 1e-9);
+      assert(exact.minHoldBudget === 2 && Math.abs(exact.holdSlack) < 1e-9);
+      assert(exact.setupOk === true && exact.holdOk === true && exact.valid === true);
+      assert(maxLogicPd({ tClk: 10, tPdReg: 2, tSetup: 2 }) === 6);
+
+      const setupFail = checkSequentialTiming({
+        tClk: 9.5,
+        tCdReg: 1,
+        tPdReg: 2,
+        tCdLogic: 2,
+        tPdLogic: 6,
+        tSetup: 2,
+        tHold: 2
+      });
+      assert(setupFail.setupOk === false && setupFail.holdOk === true && setupFail.valid === false);
+      assert(Math.abs(setupFail.setupSlack - (-0.5)) < 1e-9);
+
+      const holdFail = checkSequentialTiming({
+        tClk: 12,
+        tCdReg: 0.5,
+        tPdReg: 2,
+        tCdLogic: 0.5,
+        tPdLogic: 5,
+        tSetup: 2,
+        tHold: 2
+      });
+      assert(holdFail.setupOk === true && holdFail.holdOk === false && holdFail.valid === false);
+      assert(Math.abs(holdFail.holdSlack - (-1.0)) < 1e-9);
+    });
+
+    test('fsmBitsNeeded, analyzeFsm, and stepFsm handle reachable, unreachable, and step transitions', () => {
+      assert(fsmBitsNeeded(0) === 0 && fsmBitsNeeded(1) === 0 && fsmBitsNeeded(2) === 1);
+      assert(fsmBitsNeeded(3) === 2 && fsmBitsNeeded(4) === 2 && fsmBitsNeeded(5) === 3);
+      assert(fsmBitsNeeded(8) === 3 && fsmBitsNeeded(9) === 4);
+
+      const states = ['S0', 'S1', 'S2', 'DEAD1', 'DEAD2'];
+      const transitions = [
+        { from: 'S0', input: 0, to: 'S0', output: 0 },
+        { from: 'S0', input: 1, to: 'S1', output: 0 },
+        { from: 'S1', input: 0, to: 'S2', output: 0 },
+        { from: 'S1', input: 1, to: 'S1', output: 0 },
+        { from: 'S2', input: 0, to: 'S0', output: 1 },
+        { from: 'S2', input: 1, to: 'S1', output: 0 },
+        { from: 'DEAD1', input: 0, to: 'DEAD2', output: 0 },
+        { from: 'DEAD2', input: 1, to: 'DEAD1', output: 1 }
+      ];
+      const info = analyzeFsm(states, transitions, 'S0');
+      assert(info.totalStates === 5 && info.minFlipFlops === 3);
+      assert(info.reachable.join(',') === 'S0,S1,S2');
+      assert(info.unreachable.join(',') === 'DEAD1,DEAD2');
+
+      const s1 = stepFsm(transitions, 'S0', 1);
+      assert(s1.nextState === 'S1' && s1.output === 0);
+      const s2 = stepFsm(transitions, 'S2', '0');
+      assert(s2.nextState === 'S0' && s2.output === 1);
+      const missing = stepFsm(transitions, 'S0', 9);
+      assert(missing.nextState === null && missing.output === null);
+
+      const mapTransitions = {
+        IDLE: { '0': { nextState: 'IDLE', output: 0 }, '1': { nextState: 'RUN', output: 1 } },
+        RUN: { '0': { nextState: 'IDLE', output: 0 }, '1': { nextState: 'RUN', output: 1 } }
+      };
+      assert(analyzeFsm(['IDLE', 'RUN'], mapTransitions, 'IDLE').unreachable.length === 0);
+      assert(stepFsm(mapTransitions, 'IDLE', 1).nextState === 'RUN');
+    });
+
+    test('computePipelineMetrics and validatePipelineContours verify latency, throughput, and contour validity', () => {
+      const m = computePipelineMetrics({ stageDelays: [4, 7, 5], tReg: 1 });
+      assert(m.kStages === 3 && m.maxStageDelay === 7 && m.tClk === 8);
+      assert(Math.abs(m.throughput - 0.125) < 1e-9 && m.latency === 24);
+      const emptyM = computePipelineMetrics({ stageDelays: [], tReg: 0 });
+      assert(emptyM.kStages === 0 && emptyM.throughput === 0 && emptyM.latency === 0);
+
+      // Diamond DAG: IN -> A -> C -> OUT and IN -> B -> C -> OUT, plus bypass IN -> OUT
+      const dag = {
+        nodes: ['IN', 'A', 'B', 'C', 'OUT'],
+        edges: ['IN->A', 'IN->B', 'A->C', 'B->C', 'IN->OUT', 'C->OUT'],
+        inputs: ['IN'],
+        outputs: ['OUT']
+      };
+
+      // Valid 2-stage contour: cuts at {IN->A, IN->B, IN->OUT} and {C->OUT}? No, IN->OUT would have 1 vs 2!
+      const badBypass = validatePipelineContours({
+        ...dag,
+        regEdges: ['A->C', 'B->C', 'C->OUT']
+      });
+      assert(badBypass.valid === false && badBypass.minRegs === 0 && badBypass.maxRegs === 2);
+
+      // Valid 2-stage contour across all 3 paths (including bypass IN->OUT needs 2 regs -> actually A->C,B->C,IN->OUT is 1 reg on bypass vs 2 on C->OUT!)
+      // Valid 1-stage contour at outputs: {C->OUT, IN->OUT}
+      const valid1 = validatePipelineContours({
+        ...dag,
+        regEdges: ['C->OUT', 'IN->OUT']
+      });
+      assert(valid1.valid === true && valid1.kStages === 1 && valid1.minRegs === 1 && valid1.maxRegs === 1);
+      assert(valid1.invalidReason === null && valid1.pathCounts.length === 3);
+
+      // Valid 2-stage DAG without direct bypass: IN->A->C->OUT, IN->B->C->OUT
+      const valid2 = validatePipelineContours({
+        nodes: ['IN', 'A', 'B', 'C', 'OUT'],
+        edges: ['IN->A', 'IN->B', 'A->C', 'B->C', 'C->OUT'],
+        regEdges: ['IN->A', 'IN->B', 'C->OUT'],
+        inputs: ['IN'],
+        outputs: ['OUT']
+      });
+      assert(valid2.valid === true && valid2.kStages === 2 && valid2.pathCounts.length === 2);
+
+      // Combinational 0-register circuit is valid with K=0
+      const comb = validatePipelineContours({
+        nodes: ['IN', 'A', 'OUT'],
+        edges: ['IN->A', 'A->OUT'],
+        regEdges: [],
+        inputs: ['IN'],
+        outputs: ['OUT']
+      });
+      assert(comb.valid === true && comb.kStages === 0);
+
+      // Cycle detection
+      const cyclic = validatePipelineContours({
+        nodes: ['IN', 'A', 'B', 'OUT'],
+        edges: ['IN->A', 'A->B', 'B->A', 'B->OUT'],
+        regEdges: ['B->OUT'],
+        inputs: ['IN'],
+        outputs: ['OUT']
+      });
+      assert(cyclic.valid === false && cyclic.invalidReason.includes('cycle'));
+    });
+
+    test('computeDynamicPower and computeAdderMetrics compute L08 power and area/delay tradeoffs', () => {
+      const p100 = computeDynamicPower({ alpha: 1, C: 1e-7, Vdd: 1.0, f: 1e9 });
+      assert(Math.abs(p100 - 100) < 1e-9);
+      const pScaled = computeDynamicPower({ alpha: 0.5, C: 2e-9, Vdd: 3.3, f: 1e9 });
+      assert(Math.abs(pScaled - 10.89) < 1e-9);
+
+      const r32 = computeAdderMetrics({ width: 32, type: 'ripple' });
+      assert(r32.type === 'ripple' && r32.tpd === 64 && r32.area === 32 && r32.stagesOrBlocks === 32);
+
+      const cs32 = computeAdderMetrics({ width: 32, type: 'carry-select', blockSize: 4 });
+      assert(cs32.type === 'carry-select' && cs32.tpd === 15 && cs32.area === 77.5 && cs32.stagesOrBlocks === 8);
+
+      const cla32 = computeAdderMetrics({ width: 32, type: 'carry-lookahead' });
+      assert(cla32.type === 'carry-lookahead' && cla32.tpd === 10 && cla32.area === 63 && cla32.stagesOrBlocks === 5);
+
+      const cs8 = computeAdderMetrics({ width: 8, type: 'carry-select', blockSize: 4 });
+      assert(cs8.tpd === 9 && cs8.area === 14.5 && cs8.stagesOrBlocks === 2);
+
+      const cla1 = computeAdderMetrics({ width: 1, type: 'carry-lookahead' });
+      assert(cla1.tpd === 2 && cla1.area === 1 && cla1.stagesOrBlocks === 1);
+    });
+
+    test('BETA_OPCODES and sext16 match MIT 6.004 Beta specification', () => {
+      assert(BETA_OPCODES.LD === 0x18 && BETA_OPCODES.ST === 0x19);
+      assert(BETA_OPCODES.JMP === 0x1b && BETA_OPCODES.BEQ === 0x1c);
+      assert(BETA_OPCODES.BNE === 0x1d && BETA_OPCODES.LDR === 0x1f);
+      assert(BETA_OPCODES.ADD === 0x20 && BETA_OPCODES.SUB === 0x21);
+      assert(BETA_OPCODES.MUL === 0x22 && BETA_OPCODES.DIV === 0x23);
+      assert(BETA_OPCODES.CMPEQ === 0x24 && BETA_OPCODES.CMPLT === 0x25 && BETA_OPCODES.CMPLE === 0x26);
+      assert(BETA_OPCODES.AND === 0x28 && BETA_OPCODES.OR === 0x29 && BETA_OPCODES.XOR === 0x2a && BETA_OPCODES.XNOR === 0x2b);
+      assert(BETA_OPCODES.SHL === 0x2c && BETA_OPCODES.SHR === 0x2d && BETA_OPCODES.SRA === 0x2e);
+      assert(BETA_OPCODES.ADDC === 0x30 && BETA_OPCODES.SUBC === 0x31 && BETA_OPCODES.SRAC === 0x3e);
+
+      assert(sext16(0) === 0 && sext16(0x7fff) === 32767);
+      assert(sext16(0x8000) === -32768 && sext16(0xffff) === -1);
+      assert(sext16(0xfffd) === -3 && sext16(0x1ffff) === -1);
+    });
+
+    test('encodeBeta and decodeBeta round-trip OP, OPC, MEM, BR, JMP, and ILLOP', () => {
+      const addWord = encodeBeta({ op: 'ADD', ra: 1, rb: 2, rc: 3 });
+      assert(addWord === 0x80611000);
+      const addDec = decodeBeta(addWord);
+      assert(addDec.opcode === 0x20 && addDec.opName === 'ADD' && addDec.format === 'OP');
+      assert(addDec.ra === 1 && addDec.rb === 2 && addDec.rc === 3);
+      assert(addDec.asm === 'ADD(R1, R2, R3)');
+
+      const addcWord = encodeBeta({ op: BETA_OPCODES.ADDC, ra: 1, literal: -3, rc: 3 });
+      assert(addcWord === 0xc061fffd);
+      const addcDec = decodeBeta(addcWord);
+      assert(addcDec.format === 'OPC' && addcDec.opName === 'ADDC');
+      assert(addcDec.imm16 === 0xfffd && addcDec.literalSigned === -3);
+      assert(addcDec.asm === 'ADDC(R1, -3, R3)');
+
+      const addcMaxNeg = encodeBeta({ op: 'ADDC', ra: 15, literal: -32768, rc: 0 });
+      assert(addcMaxNeg === 0xc00f8000);
+
+      const ldWord = encodeBeta({ op: 'LD', ra: 31, literal: 0x1008, rc: 0 });
+      assert(ldWord === 0x601f1008 && decodeBeta(ldWord).format === 'MEM');
+      const stWord = encodeBeta({ op: 'ST', rc: 0, literal: 0x100c, ra: 31 });
+      assert(stWord === 0x641f100c && decodeBeta(stWord).asm === 'ST(R0, 4108, R31)');
+      const jmpWord = encodeBeta({ op: 'JMP', ra: 28, rc: 31 });
+      assert(jmpWord === 0x6ffc0000 && decodeBeta(jmpWord).format === 'JMP');
+      const beqWord = encodeBeta({ op: 'BEQ', ra: 31, literal: -1, rc: 31 });
+      assert(beqWord === 0x73ffffff && decodeBeta(beqWord).format === 'BR');
+      const bneWord = encodeBeta({ op: 'BNE', ra: 1, literal: -3, rc: 31 });
+      assert(bneWord === 0x77e1fffd && decodeBeta(bneWord).opName === 'BNE');
+      const ldrWord = encodeBeta({ op: 'LDR', ra: 31, literal: -4, rc: 1 });
+      assert(ldrWord === 0x7c3ffffc && decodeBeta(ldrWord).opName === 'LDR');
+
+      const illop = decodeBeta(0x00000000);
+      assert(illop.format === 'ILLOP' && illop.opName === 'ILLOP');
+    });
+
+    test('computeBranchTarget computes PC + 4 + 4*sext16(imm16) and checks alignment', () => {
+      const back = computeBranchTarget(0x10, 0xfffd);
+      assert(back.pcPlus4 === 0x14 && back.signedLiteral === -3);
+      assert(back.offsetBytes === -12 && back.target === 0x08 && back.aligned === true);
+
+      const self = computeBranchTarget(0x100, 0xffff);
+      assert(self.target === 0x100 && self.offsetBytes === -4 && self.aligned === true);
+
+      const unaligned = computeBranchTarget(0x0e, 2);
+      assert(unaligned.aligned === false && unaligned.target === 0x1a);
+
+      const wrap = computeBranchTarget(0xfffffffc, 1);
+      assert(wrap.pcPlus4 === 0 && wrap.target === 4);
+    });
+
+    test('assembleBetaTwoPass resolves labels, directives, pseudo-instructions, and errors', () => {
+      const prog = [
+        'N = 12',
+        'ADDC(r31, N, r1)',
+        'ADDC(r31, 1, r0)',
+        'loop: MUL(r0, r1, r0)',
+        'SUBC(r1, 1, r1)',
+        'BNE(r1, loop, r31)',
+        'HALT()'
+      ];
+      const res = assembleBetaTwoPass(prog);
+      assert(res.errors.length === 0 && res.pass1Errors.length === 0);
+      assert(res.symbols.N === 12 && res.symbols.loop === 0x08);
+      const emitted = res.pass2.filter((r) => r.word !== null);
+      assert(emitted.length === 6);
+      assert(emitted[0].hex === '0xC03F000C' && emitted[0].pc === 0x00);
+      assert(emitted[2].hex === '0x88000800' && emitted[2].pc === 0x08);
+      assert(emitted[4].hex === '0x77E1FFFD' && emitted[4].pc === 0x10);
+      assert(emitted[4].formula.includes('-3'));
+      assert(emitted[5].hex === '0x00000000' && emitted[5].pc === 0x14);
+
+      const fwd = assembleBetaTwoPass([
+        '. = 0x100',
+        'BR(done)',
+        'CMOVE(-3, r2)',
+        'NOP()',
+        'done: ST(r2, 0x20, r31)',
+        'WORD(0xBEEF)',
+        '.align 4',
+        'val: LONG(0xDEADBEEF)'
+      ]);
+      assert(fwd.errors.length === 0);
+      assert(fwd.symbols.done === 0x10c && fwd.symbols.val === 0x114);
+      const fwdEmitted = fwd.pass2.filter((r) => r.word !== null);
+      assert(fwdEmitted[0].hex === '0x73FF0002');
+      assert(fwdEmitted[1].hex === '0xC05FFFFD');
+      assert(fwdEmitted[2].hex === '0x83FFF800');
+      assert(fwdEmitted[3].hex === '0x645F0020');
+      assert(fwdEmitted[4].hex === '0xBEEF' && fwdEmitted[4].pc === 0x110);
+      assert(fwdEmitted[5].hex === '0xDEADBEEF' && fwdEmitted[5].pc === 0x114);
+
+      const dupErr = assembleBetaTwoPass(['loop: NOP()', 'loop: NOP()']);
+      assert(dupErr.pass1Errors.length === 1 && dupErr.errors.length === 1);
+      assert(dupErr.errors[0].toLowerCase().includes('duplicate'));
+
+      const undefErr = assembleBetaTwoPass(['BEQ(r31, missing_lbl)']);
+      assert(undefErr.errors.length === 1 && undefErr.pass2[0].error.includes('missing_lbl'));
+
+      const rangeErr = assembleBetaTwoPass([
+        'start: BR(far)',
+        '. = 0x40000',
+        'far: NOP()'
+      ]);
+      assert(rangeErr.errors.length === 1 && rangeErr.pass2[0].error.toLowerCase().includes('range'));
+    });
+
+    test('stepTuringMachine executes sparse and array tapes, transitions, halts, and errors', () => {
+      // Binary incrementer scanning right to blank, then stepping left and flipping 1->0, 0->1
+      const incTransitions = {
+        SCAN: {
+          '0': { write: '0', move: 'R', next: 'SCAN' },
+          '1': { write: '1', move: 'R', next: 'SCAN' },
+          '_': { write: '_', move: 'L', next: 'ADD1' }
+        },
+        ADD1: {
+          '1': { write: '0', move: 'L', next: 'ADD1' },
+          '0': { write: '1', move: 'N', next: 'HALT' },
+          '_': { write: '1', move: 'N', next: 'HALT' }
+        }
+      };
+
+      // Sparse tape representing "1011" -> should become "1100"
+      let tm = { state: 'SCAN', head: 0, tape: { 0: '1', 1: '0', 2: '1', 3: '1' } };
+      for (let i = 0; i < 12 && !tm.halted; i++) {
+        tm = stepTuringMachine(tm, incTransitions);
+      }
+      assert(tm.halted === true && tm.state === 'HALT' && tm.error === null);
+      assert(`${tm.tape[0]}${tm.tape[1]}${tm.tape[2]}${tm.tape[3]}` === '1100');
+
+      // Array + offset tape expansion on carry out of "11" -> "100"
+      let arrTm = { state: 'SCAN', head: 0, offset: 0, tape: ['1', '1'] };
+      for (let i = 0; i < 12 && !arrTm.halted; i++) {
+        arrTm = stepTuringMachine(arrTm, incTransitions);
+      }
+      assert(arrTm.halted === true && arrTm.offset === -1);
+      assert(arrTm.tape.slice(0, 3).join('') === '100');
+
+      // Missing transition returns explicit error
+      const bad = stepTuringMachine({ state: 'SCAN', head: 0, tape: { 0: 'X' } }, incTransitions);
+      assert(bad.halted === true && bad.error !== null && bad.readSym === 'X');
+    });
+
+    test('parseExprAst parses operator precedence, parentheses, unary minus, and rejects bad syntax', () => {
+      const ast = parseExprAst('(x - 3) * (y + 5) / 2');
+      assert(ast.op === '/' && ast.right.value === 2);
+      assert(ast.left.op === '*' && ast.left.left.op === '-' && ast.left.right.op === '+');
+      assert(ast.left.left.left.value === 'x' && ast.left.left.right.value === 3);
+      assert(ast.left.right.left.value === 'y' && ast.left.right.right.value === 5);
+
+      const prec = parseExprAst('a + b * c - -4');
+      assert(prec.op === '-' && prec.right.value === -4);
+      assert(prec.left.op === '+' && prec.left.left.value === 'a' && prec.left.right.op === '*');
+
+      let threw = false;
+      try {
+        parseExprAst('(x + 1');
+      } catch (e) {
+        threw = true;
+      }
+      assert(threw === true);
+    });
+
+    test('compileAstToBeta generates post-order Beta code, tracks register usage, and catches clobbers', () => {
+      const ast = parseExprAst('(x - 3) * (y + 5)');
+      const safe = compileAstToBeta(ast, { startReg: 1, allowClobber: false });
+      assert(safe.clobbered.length === 0 && safe.maxRegsUsed === 3 && safe.sethiUllmanRegs === 3);
+      assert(safe.resultReg === 1);
+      assert(safe.instructions.map((i) => i.asm).join('; ') ===
+        'LD(R31, x, R1); ADDC(R31, 3, R2); SUB(R1, R2, R1); LD(R31, y, R2); ADDC(R31, 5, R3); ADD(R2, R3, R2); MUL(R1, R2, R1)');
+
+      const bound = compileAstToBeta('(x + 2) * (x + 3)', {
+        varRegs: { x: 1 },
+        startReg: 1,
+        allowClobber: false
+      });
+      assert(bound.clobbered.length === 0 && bound.maxRegsUsed === 2 && bound.resultReg === 2);
+
+      const clob = compileAstToBeta(ast, { startReg: 1, allowClobber: true });
+      assert(clob.maxRegsUsed === 1 && clob.clobbered.length === 3);
+      assert(clob.instructions.filter((i) => i.clobbered).length === 3);
+
+      const varClob = compileAstToBeta('(x + 2) * (x + 3)', {
+        varRegs: { x: 1 },
+        startReg: 1,
+        allowClobber: true
+      });
+      assert(varClob.clobbered.some((c) => c.kind === 'var' && c.overwrittenExpr === 'x'));
+    });
+
+    test('buildStackFrameLayout matches 6.004 Beta stack frame order and BP/SP offsets', () => {
+      const frame = buildStackFrameLayout({
+        args: ['n', 'acc'],
+        locals: ['tmp'],
+        savedRegs: ['R1', 'R2'],
+        baseBp: 0x1000
+      });
+      assert(frame.baseBp === 0x1000 && frame.sp === 0x100c && frame.frameWords === 7);
+      assert(frame.argBaseOffset === -12 && frame.savedLpOffset === -8 && frame.savedBpOffset === -4);
+      const byLabel = Object.fromEntries(frame.slots.map((s) => [s.label, s]));
+      assert(byLabel['arg1 (acc)'].bpOffset === -16 && byLabel['arg1 (acc)'].address === 0x0ff0);
+      assert(byLabel['arg0 (n)'].bpOffset === -12 && byLabel['arg0 (n)'].address === 0x0ff4);
+      assert(byLabel['saved LP'].bpOffset === -8 && byLabel['saved LP'].address === 0x0ff8);
+      assert(byLabel['saved BP'].bpOffset === -4 && byLabel['saved BP'].address === 0x0ffc);
+      assert(byLabel['local0 (tmp)'].bpOffset === 0 && byLabel['local0 (tmp)'].spOffset === -12);
+      assert(byLabel['saved R1'].bpOffset === 4 && byLabel['saved R1'].address === 0x1004);
+      assert(byLabel['saved R2'].bpOffset === 8 && byLabel['saved R2'].spOffset === -4);
+    });
+
+    test('simulateCallSequence traces clean calls and detects Break-It faults', () => {
+      const clean = simulateCallSequence([
+        { type: 'PUSH_ARGS', args: [{ name: 'n', value: 3 }, { name: 'm', value: 7 }] },
+        { type: 'CALL', target: 'foo', returnPc: 0x104 },
+        { type: 'PROLOGUE', locals: ['tmp'], savedRegs: ['R1'] },
+        { type: 'BODY', clobberRegs: { R1: 999 }, returnValue: 42 },
+        { type: 'EPILOGUE' },
+        { type: 'RTN' },
+        { type: 'DEALLOCATE_ARGS' }
+      ]);
+      assert(clean.ok === true && clean.faults.length === 0);
+      assert(clean.finalState.sp === 0x1000 && clean.finalState.bp === 0x0ff0);
+      assert(clean.finalState.lp === 0x0104 && clean.finalState.regs.R1 === 101 && clean.finalState.r0 === 42);
+
+      const missingRestore = simulateCallSequence([
+        { type: 'PUSH_ARGS', args: [3] },
+        { type: 'CALL', target: 'fact', returnPc: 0x80 },
+        { type: 'PROLOGUE', savedRegs: ['R1'] },
+        { type: 'BODY', clobberRegs: { R1: 55 }, returnValue: 6 },
+        { type: 'EPILOGUE', skipRestoreRegs: ['R1'] },
+        { type: 'RTN' }
+      ]);
+      assert(missingRestore.ok === false && missingRestore.finalState.regs.R1 === 55);
+      assert(missingRestore.faults.some((f) => f.code === 'MISSING_CALLEE_SAVE_RESTORE'));
+      assert(missingRestore.faults.some((f) => f.code === 'CLOBBERED_CALLEE_REG'));
+
+      const badLp = simulateCallSequence([
+        { type: 'PUSH_ARGS', args: [3] },
+        { type: 'CALL', target: 'fact', returnPc: 0x80 },
+        { type: 'PROLOGUE', skipSaveLp: true },
+        { type: 'BODY', clobberLp: true, newLp: 0x40 },
+        { type: 'EPILOGUE', skipRestoreLp: true },
+        { type: 'RTN' }
+      ]);
+      assert(badLp.ok === false && badLp.finalState.pc === 0x40);
+      assert(badLp.faults.some((f) => f.code === 'OVERWRITTEN_LP'));
+    });
+
+    test('BETA_CONTROL_TABLE and evalBetaControlSignals verify L13 datapath & hazards', () => {
+      assert(BETA_VECTOR_ILLOP === 0x00000004 && BETA_VECTOR_XADR === 0x00000008);
+      assert(BETA_CONTROL_TABLE.LD.WDSEL === 2 && BETA_CONTROL_TABLE.LD.MOE === 1 && BETA_CONTROL_TABLE.LD.WR === 0);
+      assert(BETA_CONTROL_TABLE.ST.RA2SEL === 1 && BETA_CONTROL_TABLE.ST.WERF === 0 && BETA_CONTROL_TABLE.ST.WR === 1);
+      assert(BETA_CONTROL_TABLE.LDR.ASEL === 1 && BETA_CONTROL_TABLE.LDR.ALUFN === 'A');
+      assert(BETA_CONTROL_TABLE.ILLOP.PCSEL === 3 && BETA_CONTROL_TABLE.ILLOP.WASEL === 1);
+
+      const st = { pc: 0x100, ra: 10, rb: 3, rc: 0, imm16: 4, z: 1, memData: 42 };
+      const ldOk = evalBetaControlSignals('LD', BETA_CONTROL_TABLE.LD, st);
+      assert(ldOk.ok === true && ldOk.mismatches.length === 0);
+      assert(ldOk.actualEffect.aluOut === 14 && ldOk.actualEffect.regWrite.data === 42);
+
+      const beqTaken = evalBetaControlSignals('BEQ', BETA_CONTROL_TABLE.BEQ_Z1, st);
+      assert(beqTaken.ok === true && beqTaken.actualEffect.nextPc === 0x114);
+
+      const bneNotTaken = evalBetaControlSignals('BNE', BETA_CONTROL_TABLE.BNE_Z1, st);
+      assert(bneNotTaken.ok === true && bneNotTaken.actualEffect.nextPc === 0x104);
+
+      const badOp = evalBetaControlSignals(
+        'OP',
+        { PCSEL: 0, RA2SEL: 0, ASEL: 0, BSEL: 0, ALUFN: 'ADD', WDSEL: 1, WERF: 1, WR: 1, WASEL: 1 },
+        { ...st, rc: 2 }
+      );
+      assert(badOp.ok === false);
+      assert(badOp.mismatches.map((m) => m.signal).join(',') === 'WR,WASEL');
+      assert(badOp.actualEffect.memWrite.addr === 13 && badOp.actualEffect.memWrite.data === 3);
+      assert(badOp.actualEffect.regWrite.reg === 30);
+      assert(badOp.actualEffect.hazards.length === 2);
+
+      const illopOk = evalBetaControlSignals('ILLOP', BETA_CONTROL_TABLE.ILLOP, st);
+      assert(illopOk.ok === true && illopOk.actualEffect.nextPc === 0x4 && illopOk.actualEffect.regWrite.reg === 30);
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    const badge = document.getElementById('test-summary');
+    badge.textContent = `${passed} / ${results.length} passed`;
+    badge.classList.toggle('done', passed === results.length);
+
+    const out = document.getElementById('test-results');
+    results.forEach((r) => {
+      const row = document.createElement('div');
+      row.className = 'mt-xs mono text-sm ' + (r.ok ? 'test-pass' : 'test-fail');
+      row.textContent = `${r.ok ? 'PASS' : 'FAIL'}: ${r.name}${r.err ? ' — ' + r.err : ''}`;
+      out.append(row);
+    });
+  </script>
+</body>
+</html>

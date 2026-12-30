@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L10b: Models of Computation — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l10b"
+  data-title="L10b: Models of Computation"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements <strong>L10b: Models of Computation</strong> (<code>c10s1v5</code>–<code>c10s1v7</code>).
+        Step through Turing Machine tape and state transitions, test problems beyond finite-state counting, trigger an
+        unbounded non-halting loop, and explore why the Halting Problem cannot be decided by any algorithm.
+        Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c10s1v5 – c10s1v7</span>
+        <h2>1. Turing Machines, Universality &amp; The Halting Problem</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Turing Machine Stepper">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c10s1v5 – c10s1v7</span>
+            <h3>Exercise 1: Turing Machine Tape &amp; State Stepper + Halting Paradox</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Select a Turing Machine or failure mode, click tape cells to edit symbols, and step head movement and state
+          transitions forward or backward. In the Halting Paradox mode, pick a putative $\text{Halts}(M, x)$ oracle and
+          watch the diagonal machine $T(P) = \text{Troublesome}(P)$ force a contradiction on $T(T)$.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Why FSMs fall short:</strong> A Finite State Machine has a fixed finite number of states, so it cannot perform unbounded counting (e.g., deciding arbitrarily nested parentheses or arbitrary-length palindromes).</li>
+            <li><strong>Turing Machine (TM) transition rule:</strong> An FSM control paired with a bidirectionally unbounded read/write tape transitions via $\delta(q, s_{\text{read}}) = (s_{\text{write}}, \text{move}, q_{\text{next}})$ where $\text{move} \in \{L, R, N\}$ (including carrying left past index $0$), halting when reaching <code>HALT</code>, <code>ACCEPT</code>, or <code>REJECT</code>.</li>
+            <li><strong>Church's Thesis &amp; Universality:</strong> Every function computable by any realizable machine is computable by some TM. A <strong>Universal Turing Machine</strong> $T_U(k, j)$ interprets an encoded TM description $k$ ("program") running on input $j$ ("data"); any stored-program ISA with conditional branches and simple arithmetic is Turing-universal (up to finite memory).</li>
+            <li><strong>Halting Problem diagonalization ($T_N$ / $\text{Troublesome}$):</strong> Assume a decider $\text{Halts}(M, x)$ exists and define $T(P)$ to <em>loop forever</em> if $\text{Halts}(P, P) = \text{Halt}$ and <em>halt</em> if $\text{Halts}(P, P) = \text{Loop}$. Running $T(T)$ yields $\text{Halts}(T, T) \implies T(T)\text{ Loops}$ and $\neg\text{Halts}(T, T) \implies T(T)\text{ Halts}$ — a contradiction proving $\text{Halts}$ is uncomputable.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l10b/index.js"></script>
+</body>
+</html>

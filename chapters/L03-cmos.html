@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L03: CMOS Technology — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l03"
+  data-title="L03: CMOS Technology"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        These standalone interactive labs supplement the 7 videos in <strong>L03: CMOS Technology</strong>
+        (<code>c3s1v1</code>–<code>c3s1v7</code>). Build complementary PFET/NFET switch networks, trigger
+        short-circuit and floating failure modes, compute circuit delays, and trace lenient gate behavior.
+        Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c3s1v1 – c3s1v5</span>
+        <h2>1. MOSFET Switches &amp; Complementary CMOS Gates</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="CMOS Dual Builder">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c3s1v1 – c3s1v5</span>
+            <h3>Exercise 1: CMOS Pullup/Pulldown Dual Builder</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Select presets or configure the Pullup (PFET) and Pulldown (NFET) switch topologies independently,
+          toggle input switches, and trigger <strong>Break It</strong> modes to inspect complementary duality,
+          $V_{DD}$-to-GND shorts, and floating outputs.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Switch rules:</strong> <strong>PFETs</strong> (gate bubble) belong only in the <strong>pullup</strong> (connecting $Y$ to $V_{DD}$): ON when gate $= 0$, OFF when gate $= 1$. <strong>NFETs</strong> belong only in the <strong>pulldown</strong> (connecting $Y$ to $\text{GND}$): ON when gate $= 1$, OFF when gate $= 0$.</li>
+            <li><strong>Complementary duality recipe:</strong> To form the dual network, swap PFET $\leftrightarrow$ NFET and swap <strong>series $\leftrightarrow$ parallel</strong> connections (e.g., 2-input <code>NAND</code> = parallel PFETs + series NFETs; 2-input <code>NOR</code> = series PFETs + parallel NFETs).</li>
+            <li><strong>Compound gates:</strong> Build pullup from the 1-condition ($Y=1$ when $\overline{A} + \overline{B}\cdot\overline{C}$ gives $A$ in parallel with $B$–$C$ series PFETs), then dualize to pulldown ($A$ in series with $B \parallel C$ NFETs) to realize $F = \overline{A + BC}$.</li>
+            <li><strong>Non-complementary faults (Break It):</strong> If both pullup and pulldown conduct simultaneously, $V_{DD}$ shorts directly to $\text{GND}$ (<code>SHORT</code> / unknown <code>X</code>). If neither conducts, the output node is disconnected (<code>FLOAT</code> / Hi-Z).</li>
+            <li><strong>Inverting-only constraint:</strong> Any single complementary CMOS stage is strictly <strong>inverting</strong> ($0\cdots 0 \to 1$ and $1\cdots 1 \to 0$; rising inputs can only cause falling outputs). Non-inverting functions like <code>AND</code> or <code>OR</code> require two stages (e.g., <code>NAND</code> + <code>INV</code>).</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c3s1v6 – c3s1v7</span>
+        <h2>2. CMOS Timing &amp; Lenient Gates</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="Timing &amp; Lenience">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c3s1v6 &amp; c3s1v7</span>
+            <h3>Exercise 2: Propagation/Contamination Delay &amp; Lenient Gates</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Tune per-gate $(t_{CD}, t_{PD})$ specs across multi-path combinational circuits to decompose longest and
+          shortest path sums, then step through waveforms comparing lenient CMOS gates against non-lenient glitches.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Propagation delay ($t_{PD}$):</strong> Upper bound from valid inputs ($V_{IL}/V_{IH}$) to valid, stable outputs ($V_{OL}/V_{OH}$). Across paths from inputs to $Y$, $t_{PD} = \max_{\text{paths}} \sum_{i \in \text{path}} t_{PD,i}$ (critical path).</li>
+            <li><strong>Contamination delay ($t_{CD}$):</strong> Lower bound on how long the previous output remains valid after an input leaves its valid band. Across all input-to-output paths, $t_{CD} = \min_{\text{paths}} \sum_{i \in \text{path}} t_{CD,i}$ (shortest path; if unspecified, assume $t_{CD} = 0$ and $0 \le t_{CD} \le t_{PD}$).</li>
+            <li><strong>Indeterminate interval $[t_{CD}, t_{PD}]$:</strong> For a general combinational gate, the output is unconstrained between $t_{CD}$ and $t_{PD}$ after an input transition and may glitch or take non-digital voltages.</li>
+            <li><strong>Lenient gates:</strong> A gate is <strong>lenient</strong> if its output stays valid and glitch-free whenever any controlling subset of inputs sufficient to determine the output stays valid (denoted by <code>X</code> on irrelevant inputs, e.g., CMOS <code>NOR</code> with $A=1$, CMOS <code>NAND</code> with $A=0$, or lenient 2:1 <code>MUX</code> with $S=0, D_0$ stable while $D_1$ glitches; if steady inputs are non-controlling, such as <code>NAND</code> with $A=1$, the output can still transition across $[t_{CD}, t_{PD}]$).</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l03/index.js"></script>
+</body>
+</html>

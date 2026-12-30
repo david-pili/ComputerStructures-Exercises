@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L13: Building the Beta — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l13"
+  data-title="L13: Building the Beta"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements the 6 videos in <strong>L13: Building the Beta</strong>.
+        Explore how the 32-bit Beta datapath executes ALU, memory, branch, jump, and exception instructions
+        in a single clock cycle, toggle Control-ROM signals directly, and trigger mux-routing and <code>ILLOP</code>
+        failure modes. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c13s1v1 – c13s1v6</span>
+        <h2>1. Beta Datapath &amp; Control-ROM</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Beta Datapath &amp; Control-ROM">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c13s1v1 – c13s1v6</span>
+            <h3>Exercise 1: Beta Datapath &amp; Control-ROM Workbench</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Select an instruction class and $Z$ flag state, inspect its decoded 32-bit fields, and toggle Control-ROM
+          outputs to watch active wires, muxes, and data-path hazards highlight live on the Beta datapath.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Single-cycle Beta execution:</strong> Every instruction runs in one clock cycle: <em>Fetch</em> ($\text{Mem}[\text{PC}]$), <em>Decode</em> ($\text{OPCODE}[31:26] \to$ Control ROM), <em>Read</em> ($R_a$ and $R_b$/$R_c$), <em>Execute</em> (ALU + $\text{PC}+4$ + branch offset adder), and <em>Write-back</em> at the rising clock edge.</li>
+            <li><strong>Next-PC mux ($\text{PCSEL}$):</strong> $0 \to \text{PC}+4$; $1 \to (\text{PC}+4) + 4\cdot\text{sext}_{16}(C)$ (taken branch); $2 \to \text{Reg}[R_a]$ (<code>JMP</code>); $3 \to \text{0x00000004}$ (<code>ILLOP</code> synchronous exception); $4 \to \text{0x00000008}$ (<code>IRQ</code> asynchronous interrupt).</li>
+            <li><strong>Operand, ALU &amp; read-port controls ($\text{RA2SEL}, \text{ASEL}, \text{BSEL}, \text{ALUFN}$):</strong> $\text{RA2SEL}=0$ reads $R_b[15:11]$, while $\text{RA2SEL}=1$ reads $R_c[25:21]$ (needed only by <code>ST</code> so $\text{Reg}[R_c]$ feeds memory <code>WD</code>). $\text{ASEL}=0$ selects $\text{Reg}[R_a]$, while $\text{ASEL}=1$ selects the branch-offset address for <code>LDR</code> (placed in parallel with $\text{BSEL}$ so <code>LD</code>/<code>ST</code> pay no extra mux delay). $\text{BSEL}=0$ selects $\text{RD2}$; $\text{BSEL}=1$ selects $\text{sext}_{16}(\text{imm}_{16})$ (for <code>OPC</code>, <code>LD</code>, <code>ST</code>). $\text{ALUFN}$ selects the instruction's ALU op for <code>OP</code>/<code>OPC</code>, <code>'ADD'</code> for <code>LD</code>/<code>ST</code> ($\text{Reg}[R_a] + \text{sext}_{16}(C)$), and <code>'A'</code> (pass ALU input $A$ unchanged) for <code>LDR</code>.</li>
+            <li><strong>Write-back &amp; memory controls ($\text{WDSEL}, \text{WASEL}, \text{WERF}, \text{WR}, \text{MOE}$):</strong> $\text{WDSEL}$ picks $0 \to \text{PC}+4$ (branches/<code>JMP</code>/traps), $1 \to \text{ALU Out}$ (<code>OP</code>/<code>OPC</code>), or $2 \to \text{DataMem RD}$ (<code>LD</code>/<code>LDR</code>). $\text{WASEL}=0$ writes $R_c$; $\text{WASEL}=1$ writes <code>XP</code> ($R_{30}$) on <code>ILLOP</code>/<code>IRQ</code>. $\text{WERF}=1$ enables register write-back ($0$ only for <code>ST</code>). Memory write enable $\text{WR}$ is never don't-care: $\text{WR}=1$ <em>only</em> for <code>ST</code> and $0$ everywhere else; $\text{MOE}=1$ for <code>LD</code>/<code>LDR</code> and $0$ for <code>ST</code>.</li>
+            <li><strong>Zero detector ($Z$) &amp; branches:</strong> A 32-bit NOR gate on $\text{Reg}[R_a]$ yields $Z=1 \iff \text{Reg}[R_a]=0$. <code>BEQ</code> sets $\text{PCSEL}=1$ when $Z=1$ ($0$ when $Z=0$); <code>BNE</code> sets $\text{PCSEL}=1$ when $Z=0$ ($0$ when $Z=1$). Both write $\text{PC}+4$ to $R_c$ ($\text{WDSEL}=0, \text{WERF}=1, \text{WASEL}=0$).</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l13/index.js"></script>
+</body>
+</html>

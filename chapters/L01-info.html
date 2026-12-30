@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L01: Basics of Information — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l01"
+  data-title="L01: Basics of Information"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        These standalone interactive labs supplement the 11 videos in <strong>L01: Basics of Information</strong>.
+        Explore each visual workbench, test edge cases, and complete the graded challenges below.
+        Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c1s1v1 – c1s1v3</span>
+        <h2>1. Information &amp; Entropy</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Uncertainty Narrower">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c1s1v1 &amp; c1s1v2</span>
+            <h3>Exercise 1: Uncertainty Narrower &amp; Information Meter</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Apply progressive clues to a 52-card deck or a two-dice roll (36 outcomes). Watch how reducing possibilities from
+          $N$ to $M$ yields $I = \log_2(N / M)$ bits at each step, and how step-wise bits sum to the total information gained.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Self-information:</strong> Learning that an event with probability $p_i$ occurred conveys $I(x_i) = \log_2(1/p_i)$ bits.</li>
+            <li><strong>Equally likely narrowing ($N \to M$):</strong> Reducing $N$ equally likely outcomes to $M$ has probability $p = M/N$, giving $I = \log_2(N/M)$ bits.</li>
+            <li><strong>Additivity:</strong> Sequential clues telescope: $\log_2(N_0/N_1) + \log_2(N_1/M) = \log_2(N_0/M)$.</li>
+            <li><strong>Fractional bits &amp; batching ($k$ independent trials of $N$ outcomes):</strong> Encoding each trial separately uses $k \cdot \lceil \log_2 N \rceil$ bits, while batching $k$ trials together lowers the whole-bit bound to $\lceil k \cdot \log_2 N \rceil$ bits.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="Entropy Slider Lab">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c1s1v3</span>
+            <h3>Exercise 2: Entropy Slider &amp; Distribution Lab</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Adjust symbol probabilities $p_A, p_B, p_C, p_D$ to observe how skewing
+          a distribution lowers entropy $H(X) = \sum_i p_i \log_2(1/p_i)$ below the fixed-length ceiling $\log_2(4) = 2$ bits.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Shannon entropy:</strong> Expected (average) information per symbol: $H(X) = \sum_{i=1}^{N} p_i \log_2(1/p_i)$ bits (with $0 \log_2(1/0) = 0$).</li>
+            <li><strong>Bounds:</strong> $0 \le H(X) \le \log_2 N$. Entropy is maximized at a uniform distribution ($p_i = 1/N$) and drops toward $0$ as probability concentrates on a single outcome.</li>
+            <li><strong>Lower-bound meaning:</strong> No unambiguous encoding can average fewer than $H(X)$ bits/symbol.</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c1s2v1 – c1s2v3</span>
+        <h2>2. Encodings, Binary/Hex &amp; Two's Complement</h2>
+      </div>
+
+      <article id="ex-3" class="exercise-card" data-ex="ex3" data-nav="Prefix-Code &amp; Tree">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c1s2v1</span>
+            <h3>Exercise 3: Prefix-Code Ambiguity Hunter &amp; Tree Decoder</h3>
+          </div>
+          <span class="status-badge" id="badge-ex3">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Edit symbol bitstrings and watch the binary tree update live. Unambiguous (prefix-free) codes place every
+          symbol at a leaf; interior-node collisions create multiple valid decodings.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Prefix-free (unambiguous) property:</strong> No codeword may be a prefix of another. On a binary tree, every symbol must occupy a <strong>leaf</strong> (no interior-node symbols and no duplicate codewords).</li>
+            <li><strong>Ambiguity / collisions:</strong> If a codeword is a prefix of another (e.g., <code>1</code> and <code>10</code>/<code>11</code>), a single bitstring can split into multiple valid decodings.</li>
+            <li><strong>Tree decoding:</strong> Follow each bit from root to leaf (<code>0</code> left, <code>1</code> right); emit the symbol at each leaf and restart at the root.</li>
+            <li><strong>Unweighted average codeword length:</strong> $\bar{L} = \frac{1}{N}\sum_{i=1}^{N} \ell_i$.</li>
+          </ul>
+        </details>
+        <div id="ex3-root"></div>
+      </article>
+
+      <article id="ex-4" class="exercise-card" data-ex="ex4" data-nav="Bit-Weight &amp; Hex">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c1s2v2</span>
+            <h3>Exercise 4: Bit-Weight &amp; Hex Nibble Converter</h3>
+          </div>
+          <span class="status-badge" id="badge-ex4">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Choose bit width $N$ (1–16) and toggle binary switches to see power-of-2 weights, expanded decimal sums,
+          unsigned max range ($0$ to $2^N - 1$), and 4-bit hexadecimal nibble grouping from the least-significant bit.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Unsigned $N$-bit binary:</strong> Value is $\sum_{i=0}^{N-1} b_i 2^i$, covering integers $0$ to $2^N - 1$.</li>
+            <li><strong>Binary $\leftrightarrow$ Hexadecimal (<code>0x</code>):</strong> Group bits into 4-bit nibbles from the LSB ($2^0$); convert each nibble to <code>0</code>–<code>9</code> or <code>A</code> (<code>1010</code>)–<code>F</code> (<code>1111</code>).</li>
+            <li><strong>Fixed-length random access:</strong> With constant width $w = \lceil \log_2 N \rceil$ bits/symbol, jump straight to the $k$-th symbol (1-indexed) by skipping $(k - 1)\cdot w$ bits from the left.</li>
+          </ul>
+        </details>
+        <div id="ex4-root"></div>
+      </article>
+
+      <article id="ex-5" class="exercise-card" data-ex="ex5" data-nav="Two's Complement">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c1s2v3</span>
+            <h3>Exercise 5: Two's Complement Negation &amp; Adder Workbench</h3>
+          </div>
+          <span class="status-badge" id="badge-ex5">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Compare Unsigned, Signed Magnitude (notice <code>+0</code> and <code>-0</code>), and Two's Complement
+          (where the MSB has negative weight $-2^{N-1}$), and step through <code>~A + 1</code> negation.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Signed magnitude drawback:</strong> Using a separate sign bit produces two zeros (<code>+0</code> and <code>-0</code>) and requires separate add/subtract circuits.</li>
+            <li><strong>$N$-bit Two's Complement:</strong> The MSB carries negative weight $-2^{N-1}$: $\text{value} = -b_{N-1} 2^{N-1} + \sum_{i=0}^{N-2} b_i 2^i$, with range $[-2^{N-1},\; 2^{N-1}-1]$ (5-bit: $[-16, 15]$; 8-bit: $[-128, 127]$). All 1s $= -1$; unique $0 =$ all 0s.</li>
+            <li><strong>Negation &amp; subtraction:</strong> $-A = (\sim A) + 1 \pmod{2^N}$ (invert all bits and add 1). Subtract via binary addition: $B - A = B + (\sim A + 1) \pmod{2^N}$.</li>
+            <li><strong>Signed overflow:</strong> Occurs when the true mathematical result falls outside $[-2^{N-1},\; 2^{N-1}-1]$.</li>
+          </ul>
+        </details>
+        <div id="ex5-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 3 -->
+    <section id="sec-3" class="topic-section" data-section="sec-3">
+      <div class="section-heading">
+        <span class="section-pill">Videos c1s3v1 – c1s3v3</span>
+        <h2>3. Variable-Length &amp; Huffman Coding</h2>
+      </div>
+
+      <article id="ex-6" class="exercise-card" data-ex="ex6" data-nav="Huffman Tree Builder">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c1s3v1 &amp; c1s3v2</span>
+            <h3>Exercise 6: Interactive Huffman Tree Builder</h3>
+          </div>
+          <span class="status-badge" id="badge-ex6">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Build an optimal prefix-free tree bottom-up by repeatedly merging the two lowest-probability nodes.
+          After completion, click internal nodes to flip <code>0</code>/<code>1</code> labels and verify expected length invariance.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Expected length:</strong> $E[L] = \sum_i p_i \ell_i \ge H(X)$; assign shorter codes to higher-probability symbols.</li>
+            <li><strong>Huffman's algorithm (bottom-up):</strong> Repeatedly merge the two active nodes/subtrees with the <strong>smallest probabilities</strong> into a combined node of weight $p_a + p_b$, labeling edges <code>0</code> and <code>1</code>, until one tree remains.</li>
+            <li><strong>Optimality &amp; equivalences:</strong> Optimal for symbol-by-symbol prefix-free coding. Swapping <code>0</code>/<code>1</code> labels at any internal node leaves $E[L]$ unchanged, and different tie-breaking choices can yield different tree heights with the same optimal $E[L]$.</li>
+          </ul>
+        </details>
+        <div id="ex6-root"></div>
+      </article>
+
+      <article id="ex-7" class="exercise-card" data-ex="ex7" data-nav="Blocking &amp; Mini-LZW">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c1s3v3</span>
+            <h3>Exercise 7: Symbol-Blocking &amp; Mini-LZW Explorer</h3>
+          </div>
+          <span class="status-badge" id="badge-ex7">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          See why grouping biased coin tosses into pairs or triples pushes bits/symbol closer to entropy $H(X)$,
+          and step through adaptive dictionary construction with LZW.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Joint block probabilities:</strong> For independent trials with $p(T) = p$ and $p(H) = 1 - p$, a $k$-toss block with $m$ tails has probability $p^m (1-p)^{k-m}$ (pairs: $P(HH)=(1-p)^2$, $P(HT)=P(TH)=p(1-p)$, $P(TT)=p^2$).</li>
+            <li><strong>Block entropy:</strong> For $k$ independent symbols, $H(X^k) = k \cdot H(X)$ (so $H(\text{pair}) = 2\,H(\text{coin})$).</li>
+            <li><strong>Blocking efficiency:</strong> Optimal Huffman coding over $k$-symbol blocks averages $\frac{1}{k}E[L_k]$ bits/symbol, bounded by $H(X) \le \frac{1}{k}E[L_k] &lt; H(X) + \frac{1}{k}$, approaching $H(X)$ as $k$ grows.</li>
+            <li><strong>Adaptive compression (LZW):</strong> Builds a phrase dictionary on the fly—emitting the code for the longest matched prefix <code>w</code> and adding <code>w + c</code> to the dictionary.</li>
+          </ul>
+        </details>
+        <div id="ex7-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 4 -->
+    <section id="sec-4" class="topic-section" data-section="sec-4">
+      <div class="section-heading">
+        <span class="section-pill">Videos c1s4v1 &amp; c1s4v2</span>
+        <h2>4. Error Detection &amp; Correction</h2>
+      </div>
+
+      <article id="ex-8" class="exercise-card" data-ex="ex8" data-nav="Hamming Hypercube">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c1s4v1 &amp; c1s4v2</span>
+            <h3>Exercise 8: Hamming Distance &amp; 3-Bit Hypercube Explorer</h3>
+          </div>
+          <span class="status-badge" id="badge-ex8">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Select valid codewords on the 3-bit hypercube to inspect pairwise Hamming distances, minimum distance $d_{\min}$,
+          error-detection bounds ($d_{\min} \ge E + 1$), and error-correction spheres ($d_{\min} \ge 2E + 1$).
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Hamming distance $HD(x, y)$:</strong> Number of bit positions where equal-length codewords $x$ and $y$ differ; a 1-bit flip moves distance 1 (one hypercube edge).</li>
+            <li><strong>Minimum distance:</strong> $d_{\min} = \min_{x \neq y} HD(x, y)$ across all pairs of valid codewords.</li>
+            <li><strong>Error detection:</strong> Detecting up to $E$ errors requires $d_{\min} \ge E + 1$ $\implies$ max detectable errors $= d_{\min} - 1$.</li>
+            <li><strong>Error correction:</strong> Correcting up to $E$ errors (non-overlapping radius-$E$ error spheres) requires $d_{\min} \ge 2E + 1$ $\implies$ max correctable errors $= \lfloor (d_{\min} - 1)/2 \rfloor$.</li>
+          </ul>
+        </details>
+        <div id="ex8-root"></div>
+      </article>
+
+      <article id="ex-9" class="exercise-card" data-ex="ex9" data-nav="2D Parity Matrix">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c1s4v1 &amp; c1s4v2</span>
+            <h3>Exercise 9: Interactive 2D Parity Matrix</h3>
+          </div>
+          <span class="status-badge" id="badge-ex9">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Encode 3×3 data matrices with even row/column parity, pinpoint and repair single-bit transmission errors at
+          the bad-row × bad-column intersection, and test multi-bit error failure modes.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Even parity:</strong> Choose each parity bit so the total number of <code>1</code>s in its row or column (including the parity bit) is even ($\sum b_i \equiv 0 \pmod 2$). Single parity raises $d_{\min}$ from 1 to 2 and detects any odd number of errors.</li>
+            <li><strong>2D parity matrix:</strong> Adding an even parity bit to every row and every column gives $d_{\min} \ge 3$ on the data block.</li>
+            <li><strong>Single-bit error correction:</strong> A single flipped data bit causes <strong>1 odd row</strong> and <strong>1 odd column</strong>; flipping the bit at their intersection repairs the transmission.</li>
+            <li><strong>Multi-bit limits:</strong> 2-bit errors are detected but cannot be uniquely located; 4-bit errors forming a rectangle preserve even parity on every row and column and go <strong>silently undetected</strong>.</li>
+          </ul>
+        </details>
+        <div id="ex9-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l01/index.js"></script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L10a: Assembly Language — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l10a"
+  data-title="L10a: Assembly Language"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements <strong>L10a: Assembly Language</strong> (<code>c10s1v1</code>–<code>c10s1v4</code>).
+        Edit Beta UASM assembly programs or load lecture presets and failure modes, then step line-by-line through
+        <strong>Pass 1</strong> (location counter <code>.</code> &amp; symbol table construction) and
+        <strong>Pass 2</strong> (forward/backward symbol resolution, macro expansion, and 32-bit encoding).
+        Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c10s1v1 – c10s1v4</span>
+        <h2>1. Two-Pass UASM Assembler &amp; Symbol Resolution</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Two-Pass Assembler">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c10s1v1 – c10s1v4</span>
+            <h3>Exercise 1: Two-Pass Assembler &amp; Symbol Table Stepper</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Select a lecture program or edit the Beta UASM source directly, then step through Pass 1, the Pass 1&rarr;2
+          transition, and Pass 2 to watch the symbol table populate and branch offsets resolve into 32-bit machine words.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Two-pass architecture:</strong> <strong>Pass 1</strong> scans top-to-bottom to assign addresses using the location counter <code>.</code> (initially $0$) and populate the Symbol Table (preloaded with <code>R0</code>=0&hellip;<code>R31</code>=31, <code>BP</code>=27, <code>LP</code>=28, <code>SP</code>=29, <code>XP</code>=30, <code>ZERO</code>=31); duplicate labels fail in Pass 1. <strong>Pass 2</strong> resets <code>.</code> and uses the completed Symbol Table to resolve both backward and forward references, expand macros, and emit machine words.</li>
+            <li><strong>Location counter <code>.</code> &amp; directives:</strong> Each Beta instruction or <code>LONG(expr)</code> advances <code>.</code> by $4$ bytes (<code>WORD(expr)</code> advances by $2$ bytes, stored little-endian with LSB at lowest address). A label definition <code>lbl:</code> is equivalent to <code>lbl = .</code>; <code>. = expr</code> sets <code>.</code> explicitly, and <code>.align 4</code> pads <code>.</code> to a 4-byte word boundary.</li>
+            <li><strong>PC-relative branch &amp; <code>LDR</code> offset:</strong> Branch and <code>LDR</code> instructions encode a 16-bit signed word offset relative to the following instruction: $\text{offset} = \dfrac{\text{target} - (\text{PC} + 4)}{4}$ words (so $\text{offset} = -1$ branches to the branch itself).</li>
+            <li><strong>16-bit signed range &amp; Pass 2 errors:</strong> Branch offsets must fit in $[-32768,\; 32767]$ words ($[-2^{15},\; 2^{15}-1]$, giving max forward target $\text{PC} + 4 + 4 \times 32767$). Undefined symbols (including misspelled forward references) and out-of-range branch offsets fail in <strong>Pass 2</strong>.</li>
+            <li><strong>Macros &amp; assembly-time expressions:</strong> Pseudo-instructions expand into core Beta instructions (e.g., <code>MOVE(Ra, Rc)</code> $\to$ <code>ADD(Ra, R31, Rc)</code>, <code>CMOVE(c, Rc)</code> $\to$ <code>ADDC(R31, c, Rc)</code>, <code>BR(lbl)</code> $\to$ <code>BEQ(R31, offset, R31)</code>). Arithmetic expressions like <code>. - arr</code> are evaluated at assembly time, not runtime.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l10a/index.js"></script>
+</body>
+</html>

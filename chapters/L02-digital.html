@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L02: The Digital Abstraction — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l02"
+  data-title="L02: The Digital Abstraction"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        These standalone interactive labs supplement the 7 videos in <strong>L02: The Digital Abstraction</strong>.
+        Explore static-discipline voltage thresholds, noise margins, voltage transfer characteristics (VTCs), and
+        digital signal restoration across cascaded gates. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c2s2v1 – c2s4v2</span>
+        <h2>1. Static Discipline &amp; Voltage Transfer Characteristics</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="VTC &amp; Static Discipline">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c2s2v1, c2s3v1, c2s4v1 &amp; c2s4v2</span>
+            <h3>Exercise 1: VTC &amp; Static Discipline Explorer</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Adjust the four signaling thresholds ($V_{OL}, V_{IL}, V_{IH}, V_{OH}$) and sweep the input probe $V_{\text{in}}$
+          across the inverter Voltage Transfer Characteristic (VTC). Test legal specifications as well as "Break It"
+          presets with negative noise margins or insufficient gain.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Threshold ordering:</strong> A valid signaling convention requires $0 \le V_{OL} &lt; V_{IL} &lt; V_{IH} &lt; V_{OH} \le V_{DD}$.</li>
+            <li><strong>Noise margins &amp; immunity:</strong> $N_{MH} = V_{OH} - V_{IH}$ (high) and $N_{ML} = V_{IL} - V_{OL}$ (low), both strictly positive; noise immunity is $\min(N_{MH}, N_{ML})$.</li>
+            <li><strong>Forbidden zone:</strong> Input voltages in $(V_{IL}, V_{IH})$ (width $V_{IH} - V_{IL}$) carry no guaranteed digital interpretation.</li>
+            <li><strong>Static discipline ("valid in, valid out"):</strong> Every valid digital input ($V_{\text{in}} \le V_{IL}$ or $V_{\text{in}} \ge V_{IH}$) must produce a valid digital output ($V_{\text{out}} \ge V_{OH}$ or $V_{\text{out}} \le V_{OL}$ for an inverter), so the VTC curve never enters the shaded forbidden output regions.</li>
+            <li><strong>Nonlinearity &amp; transition gain:</strong> Crossing from $(V_{IL}, V_{OH})$ to $(V_{IH}, V_{OL})$ across a center box that is taller than it is wide requires transition gain $G = -(V_{OH} - V_{OL}) / (V_{IH} - V_{IL})$ with magnitude $|G| &gt; 1$.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c2s1v2 &amp; c2s3v1</span>
+        <h2>2. Noise Immunity &amp; Signal Restoration</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="Signal Restoration Chain">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c2s1v2 &amp; c2s3v1</span>
+            <h3>Exercise 2: Signal Restoration Chain</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Step a signal through 2–5 cascaded stages with adjustable initial voltage $V_0$ and wire noise $\Delta V$.
+          Compare how digital restoring inverters snap noisy valid signals back toward $0\text{ V}$/$V_{DD}$ while
+          analog <code>COPY</code> stages accumulate error—and see what happens when noise exceeds $N_M$.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Analog error accumulation:</strong> Without restoration ($V_{\text{out},k} = V_{\text{in},k} + \Delta V_k$), errors sum across $K$ stages: $V_K = V_0 + \sum_{k=1}^{K} \Delta V_k$ (for uniform noise $\Delta V$, total drift is $K \cdot \Delta V$).</li>
+            <li><strong>Digital signal restoration:</strong> Each gate satisfying the static discipline maps any valid input ($V_{\text{in}} \le V_{IL}$ or $V_{\text{in}} \ge V_{IH}$) back into the tighter output bands ($[0, V_{OL}]$ or $[V_{OH}, V_{DD}]$), preventing noise from accumulating stage to stage.</li>
+            <li><strong>Per-stage noise budget:</strong> A worst-case valid `0` output ($V_{OL}$) tolerates positive noise up to $+N_{ML} = V_{IL} - V_{OL}$ before crossing $V_{IL}$; a worst-case valid `1` output ($V_{OH}$) tolerates negative noise down to $-N_{MH} = -(V_{OH} - V_{IH})$ before dropping below $V_{IH}$.</li>
+            <li><strong>Noise-margin failure:</strong> If wire noise pushes a signal into the forbidden zone $(V_{IL}, V_{IH})$, downstream gates lose the static-discipline guarantee and corruption propagates.</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l02/index.js"></script>
+</body>
+</html>

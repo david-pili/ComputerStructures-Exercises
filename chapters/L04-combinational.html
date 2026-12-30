@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L04: Combinational Logic — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l04"
+  data-title="L04: Combinational Logic"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        These standalone interactive labs supplement the 7 videos in <strong>L04: Combinational Logic</strong>.
+        Synthesize Sum-of-Products circuits with Gray-code Karnaugh maps, hunt static-1 hazards, and program
+        universal 4:1/8:1 multiplexers and read-only memories. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c4s1v1, c4s1v4 &amp; c4s1v5</span>
+        <h2>1. Sum-of-Products &amp; Karnaugh Maps</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="SOP &amp; Karnaugh Map">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c4s1v1, c4s1v4 &amp; c4s1v5</span>
+            <h3>Exercise 1: Sum-of-Products &amp; Interactive Karnaugh Map</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Toggle truth-table outputs or select wrap-around implicant rectangles on the Gray-code Karnaugh map to derive
+          minimal Sum-of-Products expressions, and inspect static-1 hazard pairs when adjacent <code>1</code>s lack a bridging consensus term.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Sum-of-Products (SOP):</strong> An $N$-input truth table has $2^N$ rows. ORing one product term (minterm $m_i$) for every row where $F = 1$ implements any Boolean function in two logic levels (inverters $\to$ ANDs $\to$ OR, or NAND/NAND via De Morgan's Law).</li>
+            <li><strong>Reduction &amp; Karnaugh maps:</strong> Combining adjacent rows that differ in one variable applies $\alpha X + \alpha \bar{X} = \alpha$. Gray-code headers (<code>00, 01, 11, 10</code>) wrap cyclically across top/bottom rows and left/right columns so single-bit neighbors touch.</li>
+            <li><strong>Implicants &amp; minimal cover:</strong> Every valid implicant rectangle must cover $2^k$ cells ($1, 2, 4, 8, \dots$) with no <code>0</code>s; covering $2^k$ cells eliminates $k$ literals. A <strong>prime implicant</strong> cannot be expanded into a larger valid rectangle, and a minimal SOP uses the fewest prime implicants needed to cover all <code>1</code>s (optionally absorbing don't-cares <code>X</code>).</li>
+            <li><strong>Static-1 hazards &amp; leniency:</strong> If two adjacent <code>1</code>-minterms (differing in 1 bit) are covered only by separate implicants, switching that input can briefly drop the output to <code>0</code> (a glitch). Adding the <strong>consensus term</strong> (the prime implicant bridging both cells) keeps the output steadily at <code>1</code>.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c4s1v2, c4s1v3, c4s1v6 &amp; c4s1v7</span>
+        <h2>2. Universal Logic: Multiplexers &amp; ROMs</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="MUX &amp; ROM Implementer">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c4s1v2, c4s1v3, c4s1v6 &amp; c4s1v7</span>
+            <h3>Exercise 2: MUX &amp; ROM Universal Logic Implementer</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Implement any 3-variable truth table using a folded 4:1 MUX, an 8:1 MUX, or a 3-to-8 Read-Only Memory (ROM).
+          Test intentional select-line or input-wiring faults in <strong>Break It</strong> mode to see exactly which output rows invert.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Universal gates &amp; De Morgan's Law:</strong> 2-input NAND and NOR are universal gates, and $\overline{A+B} = \bar{A}\bar{B}$, $\overline{AB} = \bar{A}+\bar{B}$. Multiplexers are likewise universal table-lookup logic blocks.</li>
+            <li><strong>$K$-select MUX table lookup:</strong> An 8:1 MUX with select lines $(A, B, C)$ routes data input $D_m$ ($m = 4A + 2B + C$) directly to $Y$, so wiring $D_m = F(m)$ implements any 3-input function without custom gates.</li>
+            <li><strong>Folded 4:1 MUX ($S_1 S_0 = AB$):</strong> Each select pair $AB \in \{00, 01, 11, 10\}$ selects a 2-row slice over $C \in \{0, 1\}$, so $D_k \in \{0, 1, C, \bar{C}\}$ via $Y = \bar{A}\bar{B}D_0 + \bar{A}B D_1 + A\bar{B}D_2 + ABD_3$. Swapping select lines $(A,B) \to (B,A)$ or inverting a folded input $C \leftrightarrow \bar{C}$ flips specific truth-table rows.</li>
+            <li><strong>Read-Only Memory (ROM):</strong> An $N$-input, $M$-output ROM uses an $N$-to-$2^N$ address decoder (activating exactly one wordline $W_k = 1$ for $k = \text{addr}$) driving a $2^N \times M$ programmable switch array ($2^N \cdot M$ total bits). Because decoder lines switch at slightly different times, ROM outputs can glitch (non-lenient).</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l04/index.js"></script>
+</body>
+</html>

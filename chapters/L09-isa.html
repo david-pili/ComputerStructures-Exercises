@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L09: Instruction Set Architectures — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l09"
+  data-title="L09: Instruction Set Architectures"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        These standalone interactive labs supplement the 9 videos in <strong>L09: Instruction Set Architectures</strong>.
+        Toggle individual bits of the 32-bit Beta instruction word across ALU, constant, memory, branch, and jump formats,
+        and explore PC-relative branch target calculation alongside classic sign-extension and alignment failure modes.
+        Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c9s1v5 – c9s1v7</span>
+        <h2>1. 32-Bit Beta Instruction Encoding</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Beta Encoder &amp; Decoder">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c9s1v5, c9s1v6 &amp; c9s1v7</span>
+            <h3>Exercise 1: 32-Bit Beta Instruction Encoder/Decoder</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Select an opcode, registers, and literal—or click any individual bit in the 32-bit word—to encode and
+          disassemble Beta instructions across <code>OP</code>, <code>OPC</code>, <code>MEM</code>, <code>BR</code>, and
+          <code>JMP</code> formats.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Fixed 32-bit word formats:</strong> Every Beta instruction occupies one 32-bit word with <code>OPCODE[31:26]</code> (6 bits), <code>RC[25:21]</code> (5 bits), and <code>RA[20:16]</code> (5 bits). Register-register ALU ops (<code>OP</code>) use <code>RB[15:11]</code> and leave <code>[10:0]</code> unused (<code>0</code>); constant/memory/branch ops (<code>OPC</code>, <code>MEM</code>, <code>BR</code>) replace bits <code>[15:0]</code> with a 16-bit two's-complement literal.</li>
+            <li><strong>Bit-slice encoding:</strong>
+              $\text{word} = (\text{opcode} \ll 26) \mid (R_C \ll 21) \mid (R_A \ll 16) \mid \text{low16}$, where $\text{low16} = (R_B \ll 11)$ for <code>OP</code> or $(\text{literal} \mathbin{\&amp;} \text{0xFFFF})$ for 16-bit immediate formats.</li>
+            <li><strong>Sign extension ($\text{sext}_{16}$):</strong> A 16-bit two's-complement literal represents $[-32768,\; 32767]$ ($\text{0x8000}$ to $\text{0x7FFF}$). Hardware replicates bit 15 across bits $[31:16]$: values with bit $15 = 1$ ($\ge \text{0x8000}$) represent negative integers $\text{imm}_{16} - 2^{16}$.</li>
+            <li><strong>Registers &amp; special conventions:</strong> <code>R31</code> is hardwired to the constant <code>0</code> (reads as <code>0</code>; writes are discarded). Syntax follows <code>OP(Ra, Rb, Rc)</code>, <code>OPC(Ra, const, Rc)</code>, <code>LD(Ra, const, Rc)</code>, <code>BEQ/BNE(Ra, offset, Rc)</code>, and <code>JMP(Ra, Rc)</code> (which leaves <code>[15:0]</code> unused as <code>0</code>); <code>ST(Rc, const, Ra)</code> is the only instruction that reads <code>RC</code> (data to store) and writes nothing to the register file. Unmapped opcodes decode as <code>ILLOP</code>.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c9s1v8 &amp; c9s1v9</span>
+        <h2>2. PC-Relative Branches &amp; Jumps</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="Branch Target Calculator">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c9s1v8 &amp; c9s1v9</span>
+            <h3>Exercise 2: PC-Relative Branch Target Calculator</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Inspect how <code>BEQ</code>, <code>BNE</code>, <code>LDR</code>, and <code>JMP</code> compute the next
+          program counter, and toggle <strong>Break It</strong> bugs to see why zero-extending negative offsets or
+          omitting word-to-byte scaling breaks loops.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Sequential execution &amp; link value:</strong> Each Beta instruction is 4 bytes wide and word-aligned ($\text{PC} \bmod 4 = 0$). The next sequential address is $\text{PC} + 4$. Branches (<code>BEQ</code>, <code>BNE</code>) and <code>JMP</code> always write $\text{PC} + 4$ into <code>RC</code> (use <code>R31</code> to discard, or <code>R28/LP</code> for procedure calls).</li>
+            <li><strong>PC-relative target formula:</strong> When a branch is taken (or for <code>LDR</code> effective address), the 16-bit signed literal $C$ is a <em>word offset</em> relative to $\text{PC} + 4$:
+              $\text{Target} = (\text{PC} + 4) + 4 \cdot \text{sext}_{16}(C)$.</li>
+            <li><strong>Forward, backward, and self-loop offsets:</strong> $C = 0$ targets $\text{PC} + 4$ (the next instruction); $C = -1$ ($\text{0xFFFF}$) targets $\text{PC}$ itself; $C &lt; 0$ branches backward (loops); $C &gt; 0$ branches forward (skipping code). Solving for $C$: $C = (\text{Target} - (\text{PC} + 4)) / 4$.</li>
+            <li><strong>Jump instruction (<code>JMP</code>):</strong> Sets $\text{PC} \leftarrow \text{Reg}[R_A]$ (ignoring the 16-bit literal) while saving $\text{PC} + 4$ into $R_C$, enabling procedure returns via <code>JMP(LP, R31)</code>.</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l09/index.js"></script>
+</body>
+</html>
