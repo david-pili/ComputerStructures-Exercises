@@ -232,6 +232,15 @@ input[type="number"] {
   color: var(--text);
 }
 
+.sidebar-filter select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 input[type="text"]:focus,
 input[type="number"]:focus,
 select:focus,
@@ -683,7 +692,10 @@ button:focus-visible {
 }
 
 .slider-row input[type="range"] {
+  margin: 0;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   accent-color: var(--accent);
 }
 
@@ -969,9 +981,20 @@ button:focus-visible {
 .challenge-row > *,
 .challenge-box select,
 .challenge-box input,
-.toolbar select {
+.challenge-row select,
+.toolbar select,
+.inline-label select {
   max-width: 100%;
   min-width: 0;
+  box-sizing: border-box;
+}
+.challenge-box select,
+.challenge-row select,
+.toolbar select,
+.inline-label select {
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .text-ok { color: var(--green); font-weight: 700; }
 .text-muted { color: var(--muted); }
@@ -1436,6 +1459,18 @@ a.hub-card:hover {
   .asm-layout,
   .compiler-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .toolbar select,
+  .challenge-box select,
+  .challenge-row select,
+  .inline-label:has(> select:not(.input-xs)) {
+    width: 100%;
+    max-width: 100%;
+  }
+  .inline-label > select:not(.input-xs) {
+    width: 100%;
+    max-width: 100%;
+    flex: 1 1 100%;
   }
 }
 
@@ -2231,5 +2266,9 @@ a.hub-card:hover {
   .slider-row.amat-slider-row > input[type="range"] {
     grid-column: 1 / -1;
     order: 3;
+    margin: 0;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
   }
 }

@@ -1411,16 +1411,17 @@
     });
 
     test('H6: evalPhysicalVtc & checkVtcAgainstDiscipline validate physical curves against thresholds', () => {
-      const lecPass = checkVtcAgainstDiscipline('cmos_lec', { VOL: 0.5, VIL: 1.0, VIH: 3.0, VOH: 3.5 });
-      assert(lecPass.passes === true && lecPass.violations.length === 0);
-      assert(lecPass.voutAtVil >= 3.5 && lecPass.voutAtVih <= 0.5);
+      const labPass = checkVtcAgainstDiscipline('cmos_lab', { VOL: 0.3, VIL: 0.9, VIH: 1.25, VOH: 2.7, VDD: 3.0 });
+      assert(labPass.passes === true && labPass.violations.length === 0);
+      assert(labPass.voutAtVil >= 2.7 && labPass.voutAtVih <= 0.3);
 
-      const unsolvedFail = checkVtcAgainstDiscipline('cmos_lec', { VOL: 0.1, VIL: 0.8, VIH: 4.2, VOH: 4.6 });
-      assert(unsolvedFail.passes === false && unsolvedFail.violations.length >= 1);
+      const labFail = checkVtcAgainstDiscipline('cmos_lab', { VOL: 0.3, VIL: 1.1, VIH: 1.2, VOH: 2.7, VDD: 3.0 });
+      assert(labFail.passes === false && labFail.violations.length >= 1);
 
       const sharp = evalPhysicalVtc(2.5, 'cmos_sharp');
       assert(Math.abs(sharp.vout - 2.5) < 1e-6 && Math.abs(sharp.gain - (-5)) < 1e-6);
       assert(checkVtcAgainstDiscipline('cmos_sharp', { VOL: 0.5, VIL: 1.5, VIH: 3.5, VOH: 4.5 }).passes === true);
+      assert(checkVtcAgainstDiscipline('cmos_sharp', { VOL: 0.5, VIL: 2.0, VIH: 3.0, VOH: 4.5 }).passes === false);
 
       const weakCurve = evalPhysicalVtc(2.5, 'linear_weak');
       assert(Math.abs(weakCurve.vout - 2.5) < 1e-6 && Math.abs(weakCurve.gain - (-0.6)) < 1e-6);

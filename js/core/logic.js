@@ -97,21 +97,21 @@ export function simulateRestorationChain({ vin0, stages, noiseSequence = [], vtc
   };
 }
 
-export function evalPhysicalVtc(vin, deviceId = 'cmos_lec') {
-  const v = clamp(Number(vin) || 0, 0, 5);
+export function evalPhysicalVtc(vin, deviceId = 'cmos_sharp') {
+  const maxV = deviceId === 'cmos_lab' ? 3 : 5;
+  const v = clamp(Number(vin) || 0, 0, maxV);
   let vout;
   let gain;
 
-  if (deviceId === 'cmos_lec') {
-    // Steep nonlinear CMOS inverter calibrated to c2s4v2 (VOL=0.5, VIL=1.0, VIH=3.0, VOH=3.5)
-    const lo = 0.35;
-    const hi = 4.9;
-    const vm = 2.1;
-    const k = 5.5;
+  if (deviceId === 'cmos_lab') {
+    // 3V CMOS inverter from Problem 1: CMOS VTC lab (PFET W=8, NFET W=8; VOL=0.3V, VOH=2.7V)
+    // Asymmetric knee matches Jade sweep: Vout(0.8)≈2.88V, Vout(0.9)≥2.7V, Vout(1.25)≤0.3V
+    const vm = 1.13;
+    const k = v <= vm ? 9.7 : 19.0;
     const e = Math.exp(k * (v - vm));
     const sig = 1 / (1 + e);
-    vout = clamp(lo + (hi - lo) * sig, 0, 5);
-    gain = -(hi - lo) * k * sig * (1 - sig);
+    vout = clamp(3.0 * sig, 0, 3);
+    gain = -3.0 * k * sig * (1 - sig);
   } else if (deviceId === 'cmos_sharp') {
     // Sharper symmetric CMOS inverter with midpoint gain G = -5
     const vm = 2.5;
@@ -151,8 +151,9 @@ export function checkVtcAgainstDiscipline(deviceId, { VOL, VIL, VIH, VOH, VDD = 
       if (y < minLowVout) minLowVout = y;
     }
     if (minLowVout < VOH - 1e-9) {
+      const dec = Math.abs(minLowVout - VOH) < 0.005 ? 3 : 2;
       violations.push(
-        `Low-input Vout drops to ${minLowVout.toFixed(2)} V on [0, VIL], violating Vout >= VOH (${VOH.toFixed(2)} V).`
+        `Low-input Vout drops to ${minLowVout.toFixed(dec)} V on [0, VIL], violating Vout >= VOH (${VOH.toFixed(dec)} V).`
       );
     }
 
@@ -164,8 +165,9 @@ export function checkVtcAgainstDiscipline(deviceId, { VOL, VIL, VIH, VOH, VDD = 
       if (y > maxHighVout) maxHighVout = y;
     }
     if (maxHighVout > VOL + 1e-9) {
+      const dec = Math.abs(maxHighVout - VOL) < 0.005 ? 3 : 2;
       violations.push(
-        `High-input Vout rises to ${maxHighVout.toFixed(2)} V on [VIH, VDD], violating Vout <= VOL (${VOL.toFixed(2)} V).`
+        `High-input Vout rises to ${maxHighVout.toFixed(dec)} V on [VIH, VDD], violating Vout <= VOL (${VOL.toFixed(dec)} V).`
       );
     }
   }

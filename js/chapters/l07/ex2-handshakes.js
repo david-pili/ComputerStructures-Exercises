@@ -130,15 +130,15 @@ const TRADEOFF_CHALLENGES = [
 const CONCLUSION_OPTIONS = [
   {
     value: 'selective',
-    label: 'Reserve async for special cases (e.g. int division); large CPUs prefer synchronous clocks / local handshakes'
+    label: 'Reserve async for special units (e.g. divider); CPUs use sync clocks'
   },
   {
     value: 'varclk',
-    label: 'Dynamically adjust the global system clock period every cycle across the entire chip'
+    label: 'Vary the global clock period every cycle chip-wide'
   },
   {
     value: 'allasync',
-    label: 'Replace all clocked registers in modern computers with provably reliable global async logic'
+    label: 'Replace all clocked registers with global async logic'
   }
 ];
 

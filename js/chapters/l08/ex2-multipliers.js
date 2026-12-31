@@ -395,7 +395,7 @@ export function initEx2(rootOrCtx, maybeMarkDone) {
   ]);
 
   function renderArchSvg(metricsMap) {
-    const svg = svgEl('svg', { viewBox: '0 0 460 220', width: '100%', height: '220', class: 'centered-svg' });
+    const svg = svgEl('svg', { viewBox: '0 0 460 248', width: '100%', height: '248', class: 'centered-svg' });
 
     const maxLat = Math.max(...MULT_ARCHS.map((a) => metricsMap[a.arch].latency));
     const maxTput = Math.max(...MULT_ARCHS.map((a) => metricsMap[a.arch].throughput));
@@ -411,14 +411,14 @@ export function initEx2(rootOrCtx, maybeMarkDone) {
     const barMaxW = 240;
 
     groups.forEach((grp, gi) => {
-      const topY = 14 + gi * 68;
+      const topY = 8 + gi * 78;
       svg.appendChild(
-        svgEl('text', { x: 8, y: topY + 12, 'font-size': '11', 'font-weight': '700', fill: THEME.text }, grp.label)
+        svgEl('text', { x: 8, y: topY + 11, 'font-size': '11', 'font-weight': '700', fill: THEME.text }, grp.label)
       );
 
       MULT_ARCHS.forEach((meta, ai) => {
         const m = metricsMap[meta.arch];
-        const y = topY + ai * 18;
+        const y = topY + 18 + ai * 17;
         const frac = grp.max > 0 ? m[grp.key] / grp.max : 0;
         const w = Math.max(6, frac * barMaxW);
         const isFocus = archState.arch === meta.arch;
@@ -426,7 +426,7 @@ export function initEx2(rootOrCtx, maybeMarkDone) {
         svg.appendChild(
           svgEl('text', {
             x: leftX - 6,
-            y: y + 11,
+            y: y + 10,
             'text-anchor': 'end',
             'font-size': '9.5',
             'font-weight': isFocus ? '700' : '400',
@@ -447,7 +447,7 @@ export function initEx2(rootOrCtx, maybeMarkDone) {
         svg.appendChild(
           svgEl('text', {
             x: leftX + w + 6,
-            y: y + 11,
+            y: y + 10,
             'font-size': '9.5',
             'font-weight': '700',
             'font-family': 'monospace',

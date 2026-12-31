@@ -14,6 +14,7 @@ Create standalone interactive labs and graded challenges for a 6.004 chapter whi
 
 1. **Survey Source Videos & Transcripts**
    - Read `../ComputerStructures/videos/<topic>/lecture.html` and all `*.srtx` files in that directory.
+   - Verify **MIT 6.004 Beta-specific conventions** directly against `*.srtx` (do not assume generic textbook/MIPS defaults—e.g., Beta uses a 2-cycle `LD` load-use stall with `BYPASS_WB`, `SVC` vectors to `IllOp` `0x80000004`, and weak-priority ISR blocking only considers `pri(j) <= pri(i)`). Confirm every computed constant and dual topology against the source transcript before writing tests or hints.
    - Check [course-archetypes.md](./references/course-archetypes.md) to select the best interactive archetypes and "Break It" failure modes for the chapter's concepts.
    - Identify gaps where videos explain mechanisms or formulas without hands-on practice.
 
@@ -40,3 +41,4 @@ Create standalone interactive labs and graded challenges for a 6.004 chapter whi
      3. Balanced `()`, `{}`, `[]`, strings, template literals, and comments across all `.js` files.
      4. Complete ES module `import`/`export` graph resolution across `js/` and `tests.html`.
      5. Every `getElementById('...')` in JS matches an ID in the chapter HTML, and no unexpected static inline `style:` attributes crept into JS.
+   - Run `python3 .agents/skills/audit-exercise-usability/scripts/verify_browser.py` (or `--pages L<NN>` for targeted edits) to verify `tests.html` passes, zero runtime JS/console/local-asset errors, zero horizontal overflow across `1280×900` / `768×1024` / `390×844` (including after loading dynamic tables), and zero SVG `<text>`/`<rect>` clipping or label overlaps.
