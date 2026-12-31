@@ -942,6 +942,7 @@ button:focus-visible {
 .input-xs { width: 72px; font-family: var(--mono); }
 .input-sm { width: 92px; font-family: var(--mono); }
 .input-md { width: 190px; font-family: var(--mono); }
+.input-flex-wide { flex: 1; min-width: 240px; }
 .inline-label { display: inline-flex; align-items: center; gap: 4px; font-size: 0.86rem; }
 .text-ok { color: var(--green); font-weight: 700; }
 .text-muted { color: var(--muted); }
@@ -2186,4 +2187,8 @@ a.hub-card:hover {
   background: var(--red-soft);
   border-color: var(--red);
   color: var(--red);
+}
+
+.slider-row.amat-slider-row {
+  grid-template-columns: 160px 1fr 118px;
 }

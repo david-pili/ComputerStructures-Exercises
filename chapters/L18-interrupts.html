@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L18: Devices &amp; Interrupts — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l18"
+  data-title="L18: Devices &amp; Interrupts"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements the 7 videos in <strong>L18: Devices &amp; Interrupts</strong>.
+        Explore hard real-time interrupt latency, compare non-preemptive <strong>weak priority</strong> against
+        preemptive <strong>strong priority</strong> (<code>PC[31:29]</code> <code>PRI</code>), trigger priority-inversion
+        deadline misses, and verify CPU utilization and deadline budgets on the International Space Station (ISS)
+        control tasks. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c18s1v1 – c18s1v7</span>
+        <h2>1. Real-Time Interrupts, Priority Preemption &amp; Deadline Budgets</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Weak vs. Strong Priority">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c18s1v4 – c18s1v7</span>
+            <h3>Exercise 1: Weak vs. Strong Priority Preemption &amp; Deadline Budget</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Select a lecture scenario, adjust device priorities (<code>PRI</code>) and arrival ticks, and step tick-by-tick
+          to compare weak (non-preemptive) vs. strong (preemptive) interrupt scheduling against hard real-time deadlines.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Interrupt latency &amp; maximum allowable latency:</strong> Interrupt latency $L_i$ is the time elapsed from a device's interrupt request until its handler begins executing. Given service time $C_i$ and hard deadline $D_i$, the handler meets its deadline iff $L_i + C_i \le D_i$, so the maximum allowable latency is $L_{\max, i} = D_i - C_i$. (When $D_i$ is not specified for a periodic task of period $T_i$, take $D_i = T_i$.)</li>
+            <li><strong>Weak (non-preemptive) priority:</strong> With a single kernel-mode interrupt-disable bit ($\text{PC}[31] = 1$), the currently running ISR always finishes before the highest-priority pending ISR starts. Even the highest-priority task can be delayed by the longest-running other handler already in progress: $L_{\text{worst}, i} = \max_{j \neq i} C_j + \sum_{\text{pri}(k) &gt; \text{pri}(i)} C_k$ and worst-case completion $R_{\text{worst}, i} = L_{\text{worst}, i} + C_i$.</li>
+            <li><strong>Strong (preemptive) priority via <code>PC[31:29]</code> <code>PRI</code>:</strong> Replace the single supervisor bit with a 3-bit priority field $\text{PRI} \in \{0,\dots,7\}$ in $\text{PC}[31:29]$. A pending device request with priority $P_{\text{dev}}$ preempts the CPU immediately iff $P_{\text{dev}} &gt; \text{PRI}$ (saving old $\text{PC}$ and $\text{PRI}$ in $\text{XP}$ and setting $\text{PRI} \leftarrow P_{\text{dev}}$). Single-shot latency drops to $L_{\text{worst}, i} = \sum_{\text{pri}(k) &gt; \text{pri}(i)} C_k$ and $R_{\text{worst}, i} = L_{\text{worst}, i} + C_i$ (independent of lower-priority handlers).</li>
+            <li><strong>Periodic preemption check:</strong> Over a window of length $D_i$ (or response time $R_i$), a recurring higher-priority task $k$ of period $T_k$ can preempt task $i$ up to $\lceil R_i / T_k \rceil$ times: $R_i = C_i + \sum_{\text{pri}(k) &gt; \text{pri}(i)} \lceil R_i / T_k \rceil C_k \le D_i$.</li>
+            <li><strong>Earliest-Deadline priority assignment:</strong> Sorting tasks by increasing deadline $D_i$ (giving the earliest deadline the highest priority) is guaranteed to satisfy all deadlines if any static priority assignment can.</li>
+            <li><strong>CPU utilization bound:</strong> Each periodic task with service time $C_i$ and period $T_i$ consumes $U_i = C_i / T_i$ of the CPU. Total utilization must satisfy $U = \sum_i \frac{C_i}{T_i} \le 1$ ($100\%$), leaving $1 - U$ idle/user capacity—though $U \le 100\%$ alone does not guarantee tight deadlines are met.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l18/index.js"></script>
+</body>
+</html>

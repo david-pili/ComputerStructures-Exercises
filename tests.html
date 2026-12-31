@@ -12,7 +12,7 @@
       <div class="exercise-header">
         <div>
           <span class="video-ref">Core ES Modules</span>
-          <h3>Unit Test Suite (<code>math.js</code>, <code>coding.js</code>, <code>logic.js</code>, <code>timing.js</code>, &amp; <code>beta.js</code>)</h3>
+          <h3>Unit Test Suite (<code>math.js</code>, <code>coding.js</code>, <code>logic.js</code>, <code>timing.js</code>, <code>beta.js</code>, <code>memory.js</code>, <code>pipeline.js</code>, &amp; <code>concurrency.js</code>)</h3>
         </div>
         <span id="test-summary" class="status-badge">Running...</span>
       </div>
@@ -92,6 +92,28 @@
       BETA_CONTROL_TABLE,
       evalBetaControlSignals
     } from './js/core/beta.js';
+    import {
+      computeCacheGeometry,
+      splitCacheAddress,
+      simulateCacheAccesses,
+      computeAmat,
+      computeVmGeometry,
+      splitVirtualAddress,
+      translateVirtualAddress,
+      simulateOsTimesharing,
+      computeIsrBudgets,
+      simulateIsrSchedule
+    } from './js/core/memory.js';
+    import {
+      parsePipeInstr,
+      analyzePipelineHazards
+    } from './js/core/pipeline.js';
+    import {
+      simulateSemaphoreTrace,
+      computeTopologyMetrics,
+      computeAmdahl,
+      simulateMesiCoherence
+    } from './js/core/concurrency.js';
 
     const results = [];
     function test(name, fn) {
@@ -830,6 +852,526 @@
 
       const illopOk = evalBetaControlSignals('ILLOP', BETA_CONTROL_TABLE.ILLOP, st);
       assert(illopOk.ok === true && illopOk.actualEffect.nextPc === 0x4 && illopOk.actualEffect.regWrite.reg === 30);
+    });
+
+    test('computeCacheGeometry handles word/byte configs, associativity, fields, and invalid inputs', () => {
+      const dmWord = computeCacheGeometry({ addrBits: 32, cacheWords: 8, blockWords: 1, ways: 1 });
+      assert(dmWord.totalLines === 8 && dmWord.numSets === 8);
+      assert(dmWord.blockBytes === 4 && dmWord.cacheBytes === 32);
+      assert(dmWord.offsetBits === 2 && dmWord.wordOffsetBits === 0 && dmWord.byteOffsetBits === 2);
+      assert(dmWord.indexBits === 3 && dmWord.tagBits === 27);
+      assert(dmWord.fields.tag.join(',') === '31,5');
+      assert(dmWord.fields.index.join(',') === '4,2');
+      assert(dmWord.fields.offset.join(',') === '1,0');
+
+      const twoWayByte = computeCacheGeometry({ addrBits: 32, cacheBytes: 1024, blockBytes: 16, ways: 2 });
+      assert(twoWayByte.totalLines === 64 && twoWayByte.numSets === 32);
+      assert(twoWayByte.blockWords === 4 && twoWayByte.cacheWords === 256);
+      assert(twoWayByte.offsetBits === 4 && twoWayByte.wordOffsetBits === 2 && twoWayByte.byteOffsetBits === 2);
+      assert(twoWayByte.indexBits === 5 && twoWayByte.tagBits === 23);
+      assert(twoWayByte.fields.tag.join(',') === '31,9');
+      assert(twoWayByte.fields.index.join(',') === '8,4');
+      assert(twoWayByte.fields.offset.join(',') === '3,0');
+
+      const fullAssoc = computeCacheGeometry({ addrBits: 32, cacheWords: 8, blockWords: 2, ways: 4 });
+      assert(fullAssoc.totalLines === 4 && fullAssoc.numSets === 1);
+      assert(fullAssoc.offsetBits === 3 && fullAssoc.wordOffsetBits === 1 && fullAssoc.byteOffsetBits === 2);
+      assert(fullAssoc.indexBits === 0 && fullAssoc.tagBits === 29);
+      assert(fullAssoc.fields.tag.join(',') === '31,3');
+      assert(fullAssoc.fields.index === null);
+      assert(fullAssoc.fields.offset.join(',') === '2,0');
+
+      const invalidConfigs = [
+        {},
+        { addrBits: 0, cacheWords: 8, blockWords: 1 },
+        { addrBits: 32, cacheWords: 8, blockWords: 3 },
+        { addrBits: 32, cacheWords: 8, blockWords: 1, ways: 3 },
+        { addrBits: 32, cacheBytes: 192, blockBytes: 16, ways: 1 },
+        { addrBits: 4, cacheBytes: 1024, blockBytes: 16, ways: 2 },
+        { addrBits: 32, cacheWords: 8, blockWords: 1, wordBytes: 3 }
+      ];
+      invalidConfigs.forEach((cfg) => {
+        let threw = false;
+        try {
+          computeCacheGeometry(cfg);
+        } catch (e) {
+          threw = true;
+        }
+        assert(threw, `Expected invalid config to throw: ${JSON.stringify(cfg)}`);
+      });
+    });
+
+    test('splitCacheAddress extracts tag, index, offset, wordOffset, and byteOffset accurately', () => {
+      const dm8 = computeCacheGeometry({ addrBits: 32, cacheWords: 8, blockWords: 1, ways: 1 });
+      const a1 = splitCacheAddress(0x1C, dm8);
+      assert(a1.tag === 0 && a1.index === 7 && a1.offset === 0 && a1.wordOffset === 0 && a1.byteOffset === 0);
+
+      const a2 = splitCacheAddress(0x3C, dm8);
+      assert(a2.tag === 1 && a2.index === 7 && a2.offset === 0 && a2.wordOffset === 0 && a2.byteOffset === 0);
+
+      const a3 = splitCacheAddress(0x3E, dm8);
+      assert(a3.tag === 1 && a3.index === 7 && a3.offset === 2 && a3.wordOffset === 0 && a3.byteOffset === 2);
+
+      const hi = splitCacheAddress(0x8000001C, dm8);
+      assert(hi.addr === 0x8000001C && hi.tag === 0x04000000 && hi.index === 7 && hi.offset === 0);
+
+      const geom2Way = computeCacheGeometry({ addrBits: 32, cacheBytes: 1024, blockBytes: 16, ways: 2 });
+      assert(geom2Way.offsetBits === 4 && geom2Way.indexBits === 5 && geom2Way.tagBits === 23);
+      const b1 = splitCacheAddress(0x0000037A, geom2Way);
+      assert(b1.offset === 0xA && b1.byteOffset === 2 && b1.wordOffset === 2);
+      assert(b1.index === 23 && b1.tag === 1);
+    });
+
+    test('simulateCacheAccesses models DM thrashing, 2-way LRU, FIFO vs LRU, WB/WT, and 3Cs', () => {
+      const dmGeom = computeCacheGeometry({ addrBits: 32, cacheWords: 8, blockWords: 1, ways: 1 });
+      const pingPong = [0x00, 0x20, 0x00, 0x20, 0x00, 0x20];
+
+      const dmRes = simulateCacheAccesses({ geom: dmGeom, accesses: pingPong });
+      assert(dmRes.hits === 0 && dmRes.misses === 6);
+      assert(dmRes.compulsoryMisses === 2 && dmRes.conflictMisses === 4 && dmRes.capacityMisses === 0);
+
+      const twoWayRes = simulateCacheAccesses({ geom: dmGeom, ways: 2, accesses: pingPong });
+      assert(twoWayRes.hits === 4 && twoWayRes.misses === 2);
+      assert(twoWayRes.compulsoryMisses === 2 && twoWayRes.conflictMisses === 0 && twoWayRes.capacityMisses === 0);
+
+      const replGeom = computeCacheGeometry({ addrBits: 32, cacheWords: 2, blockWords: 1, ways: 2 });
+      const replTrace = [0x00, 0x04, 0x00, 0x08, 0x00];
+      const lruRes = simulateCacheAccesses({ geom: replGeom, replacement: 'lru', accesses: replTrace });
+      const fifoRes = simulateCacheAccesses({ geom: replGeom, replacement: 'fifo', accesses: replTrace });
+      assert(lruRes.hits === 2 && lruRes.misses === 3 && lruRes.steps[4].hit === true);
+      assert(fifoRes.hits === 1 && fifoRes.misses === 4 && fifoRes.steps[4].hit === false);
+
+      const wbTrace = [
+        { op: 'W', addr: 0x00 },
+        { op: 'R', addr: 0x00 },
+        { op: 'R', addr: 0x20 },
+        { op: 'R', addr: 0x00 }
+      ];
+      const wbRes = simulateCacheAccesses({ geom: dmGeom, writePolicy: 'write-back', accesses: wbTrace });
+      assert(wbRes.steps[0].hit === false && wbRes.finalSets[0][0].dirty === false);
+      assert(wbRes.steps[1].hit === true);
+      assert(wbRes.steps[2].evicted && wbRes.steps[2].evicted.dirty === true && wbRes.steps[2].writeback === true);
+      assert(wbRes.steps[3].writeback === false && wbRes.writebackCount === 1 && wbRes.writeThroughCount === 0);
+
+      const wtTrace = [
+        { op: 'W', addr: 0x00 },
+        { op: 'W', addr: 0x00 },
+        { op: 'R', addr: 0x20 }
+      ];
+      const wtRes = simulateCacheAccesses({ geom: dmGeom, writePolicy: 'write-through', accesses: wtTrace });
+      assert(wtRes.writeThroughCount === 2 && wtRes.writebackCount === 0);
+      assert(wtRes.steps[0].writeThrough === true && wtRes.steps[1].writeThrough === true);
+      assert(wtRes.steps[2].writeback === false && wtRes.finalSets[0][0].dirty === false);
+
+      const capGeom = computeCacheGeometry({ addrBits: 32, cacheWords: 2, blockWords: 1, ways: 1 });
+      const capRes = simulateCacheAccesses({ geom: capGeom, accesses: [0x00, 0x04, 0x08, 0x00] });
+      assert(capRes.compulsoryMisses === 3 && capRes.capacityMisses === 1 && capRes.conflictMisses === 0);
+      assert(capRes.steps[3].missType === 'capacity');
+
+      const confRes = simulateCacheAccesses({ geom: capGeom, accesses: [0x00, 0x08, 0x00] });
+      assert(confRes.compulsoryMisses === 2 && confRes.conflictMisses === 1 && confRes.capacityMisses === 0);
+      assert(confRes.steps[2].missType === 'conflict');
+    });
+
+    test('computeAmat computes 1-level, break-even, and 2-level AMAT', () => {
+      const l1 = computeAmat({ hitTime: 4, missRate: 0.01, missPenalty: 100 });
+      assert(Math.abs(l1.amat - 5) < 1e-9 && l1.effectiveMissPenalty === 100);
+
+      const breakEven = computeAmat({ hitTime: 4, missRate: 0.96, missPenalty: 100 });
+      assert(Math.abs(breakEven.amat - 100) < 1e-9);
+
+      const l2 = computeAmat({
+        hitTime: 1,
+        missRate: 0.1,
+        l2HitTime: 10,
+        l2MissRate: 0.2,
+        l2MissPenalty: 100
+      });
+      assert(Math.abs(l2.effectiveMissPenalty - 30) < 1e-9);
+      assert(Math.abs(l2.amat - 4) < 1e-9);
+    });
+
+    test('parsePipeInstr normalizes OP, OPC, LD, ST, branches, jumps, NOP, and R31', () => {
+      const op3 = parsePipeInstr('ADD(R1, R2, R3)');
+      assert(op3.op === 'ADD' && op3.ra === 1 && op3.rb === 2 && op3.rc === 3);
+      assert(op3.reads.join(',') === '1,2' && op3.writes === 3);
+      assert(!op3.isLoad && !op3.isStore && !op3.isBranch && !op3.isNop);
+
+      const opc = parsePipeInstr('ADDC(R1, 4, R2)');
+      assert(opc.op === 'ADDC' && opc.ra === 1 && opc.rb === null && opc.rc === 2);
+      assert(opc.reads.join(',') === '1' && opc.writes === 2);
+
+      const ld = parsePipeInstr('LD(R1, 8, R2)');
+      assert(ld.op === 'LD' && ld.isLoad === true && ld.reads.join(',') === '1' && ld.writes === 2);
+
+      const st = parsePipeInstr('ST(R3, 12, R1)');
+      assert(st.op === 'ST' && st.isStore === true && st.rc === 3 && st.ra === 1);
+      assert(st.reads.join(',') === '3,1' && st.writes === null);
+
+      const beqTaken = parsePipeInstr('BEQ(R1, loop, R31) // taken');
+      assert(beqTaken.op === 'BEQ' && beqTaken.isBranch === true && beqTaken.branchTaken === true);
+      assert(beqTaken.reads.join(',') === '1' && beqTaken.writes === null);
+
+      const bneNotTaken = parsePipeInstr('BNE(R2, done, R31) // not taken');
+      assert(bneNotTaken.op === 'BNE' && bneNotTaken.isBranch === true && bneNotTaken.branchTaken === false);
+      assert(bneNotTaken.reads.join(',') === '2' && bneNotTaken.writes === null);
+
+      const jmp = parsePipeInstr('JMP(R1, R28) // taken');
+      assert(jmp.op === 'JMP' && jmp.isBranch === true && jmp.isJump === true && jmp.branchTaken === true);
+      assert(jmp.reads.join(',') === '1' && jmp.writes === 28);
+
+      const call = parsePipeInstr('CALL(sub) // taken');
+      assert(call.op === 'CALL' && call.isBranch === true && call.isJump === true && call.branchTaken === true);
+      assert(call.reads.length === 0 && call.writes === 28);
+
+      const rtn = parsePipeInstr('RTN() // taken');
+      assert(rtn.op === 'RTN' && rtn.isBranch === true && rtn.isJump === true && rtn.branchTaken === true);
+      assert(rtn.reads.join(',') === '28' && rtn.writes === null);
+
+      const nop = parsePipeInstr('NOP()');
+      assert(nop.op === 'NOP' && nop.isNop === true && nop.reads.length === 0 && nop.writes === null);
+
+      const r31Write = parsePipeInstr('ADD(R1, R2, R31)');
+      assert(r31Write.reads.join(',') === '1,2' && r31Write.writes === null);
+      const r31Both = parsePipeInstr('ADDC(R31, 5, R31)');
+      assert(r31Both.reads.length === 0 && r31Both.writes === null);
+    });
+
+    test('analyzePipelineHazards schedules bypassing, stalls, load-use, and branch flushes', () => {
+      const rawProg = ['ADD(R1, R2, R3)', 'SUB(R3, R4, R5)'];
+
+      const bpOn = analyzePipelineHazards(rawProg, { bypass: true });
+      assert(bpOn.numCycles === 6 && bpOn.stallCycles === 0 && bpOn.flushCycles === 0);
+      assert(Math.abs(bpOn.cpi - 1.0) < 1e-9);
+      assert(bpOn.hazards.some((h) => h.type === 'RAW' && h.resolvedBy === 'BYPASS_ALU' && h.reg === 3));
+
+      const memProg = ['ADD(R1, R2, R3)', 'ADD(R4, R5, R6)', 'SUB(R3, R6, R7)'];
+      const memBp = analyzePipelineHazards(memProg, { bypass: true });
+      assert(memBp.numCycles === 7 && memBp.stallCycles === 0);
+      assert(memBp.hazards.some((h) => h.type === 'RAW' && h.resolvedBy === 'BYPASS_MEM' && h.reg === 3));
+      assert(memBp.hazards.some((h) => h.type === 'RAW' && h.resolvedBy === 'BYPASS_ALU' && h.reg === 6));
+
+      const bpOff = analyzePipelineHazards(rawProg, { bypass: false });
+      assert(bpOff.numCycles === 9 && bpOff.stallCycles === 3 && bpOff.flushCycles === 0);
+      assert(Math.abs(bpOff.cpi - 2.5) < 1e-9);
+      assert(bpOff.hazards.filter((h) => h.resolvedBy === 'STALL').length === 3);
+
+      const loadUseProg = ['LD(R1, 0, R2)', 'ADD(R2, R3, R4)'];
+      const loadUse = analyzePipelineHazards(loadUseProg, { bypass: true });
+      assert(loadUse.numCycles === 7 && loadUse.stallCycles === 1 && loadUse.flushCycles === 0);
+      assert(Math.abs(loadUse.cpi - 1.5) < 1e-9);
+      assert(loadUse.hazards.some((h) => h.type === 'LOAD_USE' && h.resolvedBy === 'STALL' && h.reg === 2));
+      assert(loadUse.hazards.some((h) => h.type === 'RAW' && h.resolvedBy === 'BYPASS_MEM' && h.reg === 2));
+
+      const brProg = ['BEQ(R1, target, R31) // taken', 'ADD(R2, R3, R4)'];
+      const brRes = analyzePipelineHazards(brProg, { bypass: true, branchTakenPenalty: 1 });
+      assert(brRes.numCycles === 7 && brRes.stallCycles === 0 && brRes.flushCycles === 1);
+      assert(Math.abs(brRes.cpi - 1.5) < 1e-9);
+      assert(brRes.hazards.some((h) => h.type === 'CONTROL' && h.resolvedBy === 'FLUSH' && h.flushCycles === 1));
+    });
+
+    test('computeVmGeometry and splitVirtualAddress compute VM geometry, page table sizes, and slices', () => {
+      const g32 = computeVmGeometry({ vaBits: 32, paBits: 30, pageBits: 12, flagBits: 2 });
+      assert(g32.vpnBits === 20 && g32.ppnBits === 18);
+      assert(g32.pageSizeBytes === 4096 && g32.numVirtualPages === 1048576);
+      assert(g32.effectivePteBits === 20 && g32.pageTableBits === 20971520 && g32.pageTableBytes === 2621440);
+
+      const smallGeom = computeVmGeometry({ vaBits: 16, paBits: 14, pageBits: 10, flagBits: 2 });
+      assert(smallGeom.vpnBits === 6 && smallGeom.ppnBits === 4 && smallGeom.numVirtualPages === 64);
+      assert(smallGeom.effectivePteBits === 6 && smallGeom.pageTableBits === 384 && smallGeom.pageTableBytes === 48);
+
+      const sp = splitVirtualAddress(0x1A2B, smallGeom);
+      assert(sp.vpn === 6 && sp.offset === 0x22B);
+
+      const invalidVm = [
+        { vaBits: 12, paBits: 14, pageBits: 12 },
+        { vaBits: 10, paBits: 14, pageBits: 12 },
+        { vaBits: 16, paBits: 10, pageBits: 10 },
+        { vaBits: 16, paBits: 14, pageBits: 0 },
+        { vaBits: 16, paBits: 14, pageBits: 10, flagBits: -1 }
+      ];
+      invalidVm.forEach((cfg) => {
+        let threw = false;
+        try {
+          computeVmGeometry(cfg);
+        } catch (e) {
+          threw = true;
+        }
+        assert(threw, `Expected invalid VM config to throw: ${JSON.stringify(cfg)}`);
+      });
+    });
+
+    test('translateVirtualAddress handles TLB hits, context tags, faults, protection, and stale TLB', () => {
+      const smallGeom = computeVmGeometry({ vaBits: 16, paBits: 14, pageBits: 10, flagBits: 2 });
+      const ctx0Pt = { 6: { resident: 1, ppn: 9, readOnly: false } };
+      const ctx1Pt = { 6: { resident: 1, ppn: 3, readOnly: false } };
+      const ctx1NonResPt = { 6: { resident: 0, ppn: 3 } };
+      const tlb = [{ valid: true, context: 0, vpn: 6, ppn: 9, readOnly: false }];
+
+      const hit = translateVirtualAddress({
+        va: 0x1A2B,
+        geom: smallGeom,
+        pageTable: ctx0Pt,
+        tlb,
+        context: 0,
+        useContextInTlb: true
+      });
+      assert(hit.ok === true && hit.tlbHit === true && hit.staleTlbHit === false && hit.pa === 0x262B);
+
+      const ctxMissHitPt = translateVirtualAddress({
+        va: 0x1A2B,
+        geom: smallGeom,
+        pageTable: ctx1Pt,
+        tlb,
+        context: 1,
+        useContextInTlb: true
+      });
+      assert(ctxMissHitPt.ok === true && ctxMissHitPt.tlbHit === false && ctxMissHitPt.ppn === 3 && ctxMissHitPt.pa === 0x0E2B);
+
+      const pageFault = translateVirtualAddress({
+        va: 0x1A2B,
+        geom: smallGeom,
+        pageTable: ctx1NonResPt,
+        tlb,
+        context: 1,
+        useContextInTlb: true
+      });
+      assert(pageFault.ok === false && pageFault.fault === 'PAGE_FAULT' && pageFault.tlbHit === false);
+
+      const roFault = translateVirtualAddress({
+        va: 0x1A2B,
+        geom: smallGeom,
+        pageTable: { 6: { resident: 1, ppn: 3, readOnly: true } },
+        tlb: [],
+        context: 1,
+        write: true
+      });
+      assert(roFault.ok === false && roFault.fault === 'PROTECTION_FAULT');
+
+      const stale = translateVirtualAddress({
+        va: 0x1A2B,
+        geom: smallGeom,
+        pageTable: ctx1Pt,
+        tlb,
+        context: 1,
+        useContextInTlb: false
+      });
+      assert(stale.ok === true && stale.tlbHit === true && stale.staleTlbHit === true);
+      assert(stale.ppn === 9 && stale.pa === 0x262B);
+      assert(stale.expectedPpn === 3 && stale.expectedPa === 0x0E2B);
+    });
+
+    test('simulateOsTimesharing traces user/kernel mode, SVC XP rules, and Break-It faults', () => {
+      const clean = simulateOsTimesharing({
+        processes: [
+          { name: 'P0', pc: 0x1000, r0: 10, context: 0 },
+          { name: 'P1', pc: 0x2000, r0: 20, context: 1 }
+        ],
+        quantum: 2,
+        steps: 6
+      });
+      assert(clean.faults.length === 0 && clean.numCycles === 6);
+      assert(clean.trace[2].event === 'TIMER_IRQ' && clean.trace[2].mode === 'KERNEL' && clean.trace[2].pcBit31 === 1);
+      assert(clean.trace[5].event === 'TIMER_IRQ' && clean.trace[5].mode === 'KERNEL' && clean.trace[5].pcBit31 === 1);
+      assert(clean.trace[0].mode === 'USER' && clean.trace[0].pcBit31 === 0);
+      assert(clean.trace[3].mode === 'USER' && clean.trace[3].pcBit31 === 0 && clean.trace[3].activeProc === 'P1');
+
+      const svcDone = simulateOsTimesharing({
+        processes: [{ name: 'P0', pc: 0x1000, r0: 1 }],
+        steps: 3,
+        quantum: 5,
+        events: [{ cycle: 2, type: 'SVC_DONE' }]
+      });
+      assert(svcDone.trace[1].event === 'SVC_DONE' && svcDone.trace[1].resumedPc === svcDone.trace[1].xpBefore);
+      assert(svcDone.trace[2].pc === 0x1008);
+
+      const svcRetry = simulateOsTimesharing({
+        processes: [{ name: 'P0', pc: 0x1000, r0: 1 }],
+        steps: 3,
+        quantum: 5,
+        events: [{ cycle: 2, type: 'SVC_RETRY' }]
+      });
+      assert(svcRetry.trace[1].event === 'SVC_RETRY' && svcRetry.trace[1].resumedPc === svcRetry.trace[1].xpBefore - 4);
+      assert(svcRetry.trace[2].pc === 0x1004);
+
+      const skipXp = simulateOsTimesharing({
+        processes: [
+          { name: 'P0', pc: 0x1000, r0: 10, context: 0 },
+          { name: 'P1', pc: 0x2000, r0: 20, context: 1 }
+        ],
+        quantum: 2,
+        steps: 6,
+        skipXpAdjustOnIrq: true
+      });
+      assert(skipXp.faults.some((f) => f.type === 'SKIPPED_INSTRUCTION'));
+      assert(skipXp.trace[2].resumedPc === skipXp.trace[2].xpBefore);
+
+      const skipSave = simulateOsTimesharing({
+        processes: [
+          { name: 'P0', pc: 0x1000, r0: 10, context: 0 },
+          { name: 'P1', pc: 0x2000, r0: 20, context: 1 }
+        ],
+        quantum: 2,
+        steps: 6,
+        skipSaveRestore: true
+      });
+      assert(skipSave.faults.some((f) => f.type === 'CORRUPTED_PCB_STATE'));
+      assert(skipSave.trace[3].activeProc === 'P1' && skipSave.trace[3].r0 === 12);
+    });
+
+    test('computeIsrBudgets evaluates weak vs strong priority bounds for L18 Disk/Printer/Keyboard and ISS', () => {
+      const devices = [
+        { id: 'Disk', serviceTime: 5, deadline: 8, priority: 3 },
+        { id: 'Printer', serviceTime: 4, deadline: 15, priority: 2 },
+        { id: 'Keyboard', serviceTime: 4, deadline: 20, priority: 1 }
+      ];
+
+      const weakDev = computeIsrBudgets(devices, { mode: 'weak' });
+      const weakById = Object.fromEntries(weakDev.tasks.map((t) => [t.id, t]));
+      assert(weakById.Disk.worstLatency === 4 && weakById.Disk.worstCompletion === 9 && weakById.Disk.meetsDeadline === false);
+      assert(weakById.Printer.worstCompletion === 14 && weakById.Printer.meetsDeadline === true);
+      assert(weakById.Keyboard.worstCompletion === 18 && weakById.Keyboard.meetsDeadline === true);
+      assert(weakDev.allMeetDeadlines === false);
+
+      const strongDev = computeIsrBudgets(devices, { mode: 'strong' });
+      const strongById = Object.fromEntries(strongDev.tasks.map((t) => [t.id, t]));
+      assert(strongById.Disk.worstLatency === 0 && strongById.Disk.worstCompletion === 5 && strongById.Disk.meetsDeadline === true);
+      assert(strongById.Printer.worstCompletion === 9 && strongById.Printer.meetsDeadline === true);
+      assert(strongById.Keyboard.worstCompletion === 13 && strongById.Keyboard.meetsDeadline === true);
+      assert(strongDev.allMeetDeadlines === true);
+
+      const iss = [
+        { id: 'SSG', serviceTime: 5, period: 30, deadline: 25, priority: 2 },
+        { id: 'G', serviceTime: 10, period: 40, deadline: 20, priority: 3 },
+        { id: 'CP', serviceTime: 10, period: 100, deadline: 100, priority: 1 }
+      ];
+      const weakIss = computeIsrBudgets(iss, { mode: 'weak' });
+      const weakIssById = Object.fromEntries(weakIss.tasks.map((t) => [t.id, t]));
+      assert(Math.abs(weakIss.totalUtilization - (5 / 30 + 10 / 40 + 10 / 100)) < 1e-9);
+      assert(weakIss.schedulableUtilization === true);
+      assert(weakIssById.G.worstLatency === 10 && weakIssById.G.worstCompletion === 20 && weakIssById.G.meetsDeadline === true);
+      assert(weakIssById.SSG.worstLatency === 20 && weakIssById.SSG.worstCompletion === 25 && weakIssById.SSG.meetsDeadline === true);
+      assert(weakIssById.CP.worstLatency === 25 && weakIssById.CP.worstCompletion === 35 && weakIssById.CP.meetsDeadline === true);
+      assert(weakIss.allMeetDeadlines === true);
+
+      const strongIss = computeIsrBudgets(iss, { mode: 'strong' });
+      const strongIssById = Object.fromEntries(strongIss.tasks.map((t) => [t.id, t]));
+      assert(strongIssById.G.worstCompletion === 10 && strongIssById.G.meetsDeadline === true);
+      assert(strongIssById.SSG.worstCompletion === 15 && strongIssById.SSG.meetsDeadline === true);
+      assert(strongIssById.CP.worstCompletion === 25 && strongIssById.CP.meetsDeadline === true);
+      assert(strongIss.allMeetDeadlines === true);
+    });
+
+    test('simulateIsrSchedule models weak non-preemptive deadline miss vs strong preemptive success', () => {
+      const tasks = [
+        { id: 'Printer', serviceTime: 4, deadline: 15, priority: 2 },
+        { id: 'Disk', serviceTime: 5, deadline: 7, priority: 3 }
+      ];
+      const arrivals = [
+        { id: 'Printer', arrival: 0 },
+        { id: 'Disk', arrival: 1 }
+      ];
+
+      const weakSched = simulateIsrSchedule({ tasks, arrivals, mode: 'weak' });
+      const weakDisk = weakSched.completions.find((c) => c.id === 'Disk');
+      assert(weakSched.preemptionCount === 0 && weakSched.missedDeadlines.length === 1);
+      assert(weakDisk.start === 4 && weakDisk.finish === 9 && weakDisk.completionTime === 8 && weakDisk.met === false);
+
+      const strongSched = simulateIsrSchedule({ tasks, arrivals, mode: 'strong' });
+      const strongDisk = strongSched.completions.find((c) => c.id === 'Disk');
+      const strongPrinter = strongSched.completions.find((c) => c.id === 'Printer');
+      assert(strongSched.preemptionCount === 1 && strongSched.missedDeadlines.length === 0);
+      assert(strongDisk.start === 1 && strongDisk.finish === 6 && strongDisk.completionTime === 5 && strongDisk.met === true);
+      assert(strongPrinter.finish === 9 && strongPrinter.completionTime === 9 && strongPrinter.met === true);
+    });
+
+    test('simulateSemaphoreTrace models bounded-buffer, mutex, race, lost-wakeup, and deadlock', () => {
+      const bb = simulateSemaphoreTrace({ mode: 'bounded-buffer', bufferCap: 2 });
+      assert(bb.faults.length === 0 && bb.deadlocked === false && bb.lostUpdate === false && bb.negativeSemaphore === false);
+      assert(bb.bufferCount === 0 && bb.semaphores.spaces === 2 && bb.semaphores.chars === 0 && bb.semaphores.mutex === 1);
+
+      const mutex = simulateSemaphoreTrace({ mode: 'atomic-mutex' });
+      assert(mutex.finalBalance === 0 && mutex.lostUpdate === false && mutex.faults.length === 0 && mutex.semaphores.lock === 1);
+
+      const race = simulateSemaphoreTrace({ mode: 'race-no-lock' });
+      assert(race.finalBalance === 50 && race.lostUpdate === true && race.faults.some((f) => f.type === 'LOST_UPDATE'));
+
+      const lw = simulateSemaphoreTrace({ mode: 'lost-wakeup' });
+      assert(lw.negativeSemaphore === true && lw.semaphores.spaces === -1);
+      assert(lw.faults.some((f) => f.type === 'NEGATIVE_SEMAPHORE'));
+
+      const dl = simulateSemaphoreTrace({ mode: 'deadlock' });
+      assert(dl.deadlocked === true && dl.faults.some((f) => f.type === 'DEADLOCK'));
+      assert(dl.rows.some((r) => r.cells.some((c) => c.kind === 'err' && c.text === 'DEADLK')));
+    });
+
+    test('computeTopologyMetrics computes links, hops, bisection, and latency across topologies', () => {
+      const mesh = computeTopologyMetrics({
+        topology: 'mesh2d',
+        nodes: 16,
+        linkBandwidth: 8,
+        linkPropDelay: 2,
+        msgSize: 64
+      });
+      assert(mesh.links === 24 && mesh.worstHops === 6 && mesh.bisectionLinks === 4);
+      assert(mesh.bisectionBw === 32 && mesh.propLatency === 12 && mesh.serializationTime === 8 && mesh.worstLatency === 20);
+
+      const xbar = computeTopologyMetrics({ topology: 'crossbar', nodes: 16 });
+      assert(xbar.switches === 256 && xbar.worstHops === 1 && xbar.bisectionLinks === 8 && xbar.costOrder === 'O(N^2)');
+
+      const bus = computeTopologyMetrics({ topology: 'bus', nodes: 8 });
+      assert(bus.links === 1 && bus.switches === 8 && bus.maxConcurrentMsgs === 1 && bus.bisectionLinks === 1);
+
+      const ringBi = computeTopologyMetrics({ topology: 'ring', nodes: 8, bidirectional: true });
+      assert(ringBi.worstHops === 4 && ringBi.bisectionLinks === 2);
+
+      const ringUni = computeTopologyMetrics({ topology: 'ring', nodes: 8, bidirectional: false });
+      assert(ringUni.worstHops === 7 && ringUni.bisectionLinks === 1);
+
+      const cube = computeTopologyMetrics({ topology: 'hypercube', nodes: 16 });
+      assert(cube.links === 32 && cube.worstHops === 4 && cube.bisectionLinks === 8);
+    });
+
+    test('computeAmdahl calculates speedup, infinite-core limit, and efficiency', () => {
+      const a1 = computeAmdahl({ parallelFraction: 0.8, processors: 4 });
+      assert(Math.abs(a1.serialFraction - 0.2) < 1e-9);
+      assert(Math.abs(a1.speedup - 2.5) < 1e-9);
+      assert(Math.abs(a1.maxSpeedupInfinite - 5) < 1e-9);
+      assert(Math.abs(a1.efficiency - 0.625) < 1e-9);
+
+      const a2 = computeAmdahl({ parallelFraction: 0.9, processors: 10 });
+      assert(Math.abs(a2.speedup - 1 / 0.19) < 1e-9);
+      assert(Math.abs(a2.maxSpeedupInfinite - 10) < 1e-9);
+
+      const a3 = computeAmdahl({ parallelFraction: 1, processors: 8 });
+      assert(a3.speedup === 8 && a3.maxSpeedupInfinite === Infinity && a3.efficiency === 1);
+    });
+
+    test('simulateMesiCoherence traces MESI transitions, silent upgrade, dirty sharing, and false sharing', () => {
+      const mesi = simulateMesiCoherence({
+        numCores: 3,
+        accesses: [
+          { core: 0, op: 'R' },
+          { core: 0, op: 'W' },
+          { core: 1, op: 'R' },
+          { core: 2, op: 'W' }
+        ]
+      });
+      assert(mesi.steps[0].prevState === 'I' && mesi.steps[0].newState === 'E' && mesi.steps[0].busEvent === 'BUS_RD' && mesi.steps[0].dataSource === 'MEMORY');
+      assert(mesi.steps[1].prevState === 'E' && mesi.steps[1].newState === 'M' && mesi.steps[1].hit === true && mesi.steps[1].busEvent === 'NONE');
+      assert(mesi.steps[2].prevState === 'I' && mesi.steps[2].newState === 'S' && mesi.steps[2].busEvent === 'BUS_RD' && mesi.steps[2].dataSource === 'CORE_0' && mesi.steps[2].writeback === true && mesi.steps[2].states.join(',') === 'S,S,I');
+      assert(mesi.steps[3].prevState === 'I' && mesi.steps[3].newState === 'M' && mesi.steps[3].busEvent === 'BUS_RDX' && mesi.steps[3].invalidatedCores.join(',') === '0,1');
+      assert(mesi.invalidations === 2 && mesi.finalStates.join(',') === 'I,I,M');
+
+      const fs = simulateMesiCoherence({
+        numCores: 2,
+        accesses: [
+          { core: 0, op: 'W', wordOffset: 0 },
+          { core: 1, op: 'W', wordOffset: 1 },
+          { core: 0, op: 'W', wordOffset: 0 }
+        ]
+      });
+      assert(fs.falseSharingEvents === 2 && fs.misses === 3 && fs.invalidations === 2);
     });
 
     const passed = results.filter((r) => r.ok).length;

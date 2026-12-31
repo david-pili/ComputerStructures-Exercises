@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L19: Concurrency &amp; Synchronization — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l19"
+  data-title="L19: Concurrency &amp; Synchronization"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements the 5 videos in <strong>L19: Concurrency &amp; Synchronization</strong>.
+        Step through producer/consumer bounded-buffer interleavings, atomic mutex transactions, and classic concurrency failures—lost updates,
+        non-atomic <code>wait</code> lost wakeups, and circular-wait deadlocks. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c19s1v1 – c19s1v5</span>
+        <h2>1. Semaphores, Critical Sections &amp; Deadlock</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Semaphore &amp; Bounded-Buffer Stepper">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c19s1v1 – c19s1v5</span>
+            <h3>Exercise 1: Semaphore (<code>wait</code>/<code>signal</code>) &amp; Bounded-Buffer Interleaving Stepper</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Choose a synchronization scenario and buffer capacity $N$, toggle full vs. progressive reveal, and step cycle-by-cycle
+          through semaphore counts, buffer occupancy, wait queues, and concurrency faults.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Precedence Constraints &amp; $N$-Slot FIFO Buffer:</strong> A circular $N$-character buffer decouples producer and consumer up to $N$ items while enforcing two ordering bounds: the $i$-th <code>SEND</code> (<code>PUT</code>) precedes the $i$-th <code>RCV</code> (<code>GET</code>), and the $i$-th <code>RCV</code> precedes the $(i+N)$-th <code>SEND</code> ($0 \le \text{bufferCount} \le N$).</li>
+            <li><strong>Dijkstra Semaphores (<code>wait(S)</code> / $P(S)$ &amp; <code>signal(S)</code> / $V(S)$):</strong> A shared semaphore $S \ge 0$ (non-negative in 6.004) initialized to $K$ manages $K$ resource units and guarantees that <strong>the $i$-th call to <code>signal(S)</code> precedes the completion of the $(i+K)$-th call to <code>wait(S)</code></strong>. <code>wait(S)</code> blocks while $S = 0$ and atomically decrements $S$; <code>signal(S)</code> increments $S$ (or wakes exactly one waiting thread).</li>
+            <li><strong>Bounded-Buffer Initialization &amp; Invariant:</strong> For an initially empty $N$-slot buffer, initialize <code>spaces = N</code>, <code>chars = 0</code>, and <code>mutex = 1</code> (protecting shared buffer/index critical sections; separate producer/consumer locks avoid unnecessary contention on <code>IN</code> vs. <code>OUT</code>). When quiescent, $\text{spaces} + \text{chars} = N$ with $\text{chars} = \text{bufferCount}$; mid-operation, $\text{spaces} + \text{chars} + \text{in-flight} = N$.</li>
+            <li><strong>Critical Sections, Atomic <code>SVC</code> &amp; <code>TCLR</code>:</strong> Read-modify-write sequences (<code>LD</code>/modify/<code>ST</code>) require mutual exclusion via <code>lock = 1</code>. Semaphores themselves are bootstrapped either inside an uninterruptible OS kernel <code>SVC</code> handler ($\text{PC}[31] = 1$; if $S = 0$, the handler sleeps the process and sets $\text{XP} - 4$ so the <code>wait</code> <code>SVC</code> retries on wakeup) or via an atomic hardware test-and-clear instruction (<code>TCLR</code>).</li>
+            <li><strong>Failure Modes ("Break It"):</strong>
+              <ul>
+                <li><strong>Race Without Lock (<code>LOST_UPDATE</code>):</strong> Interleaving <code>LD</code>/<code>SUB</code>/<code>ST</code> without <code>lock = 1</code> causes one thread to overwrite the other's update using a stale loaded value.</li>
+                <li><strong>Non-Atomic <code>wait</code> / Lost Wakeup (<code>NEGATIVE_SEMAPHORE</code>):</strong> Separating the $S &gt; 0$ check from decrement allows two threads to proceed on one token, driving $S &lt; 0$ (e.g., <code>spaces = -1</code>) and overflowing the buffer.</li>
+                <li><strong>Circular-Wait Deadlock (<code>DEADLOCK</code>):</strong> Deadlock requires mutual exclusion, hold-and-wait, no preemption, and circular wait (e.g., <code>T0</code> holds <code>lockA</code> waiting on <code>lockB</code> while <code>T1</code> holds <code>lockB</code> waiting on <code>lockA</code>). Enforcing a <strong>global lock ordering</strong> breaks the cycle.</li>
+              </ul>
+            </li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l19/index.js"></script>
+</body>
+</html>

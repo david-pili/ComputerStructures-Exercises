@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L14: Caches &amp; Memory Hierarchy — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l14"
+  data-title="L14: Caches &amp; Memory Hierarchy"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        These standalone interactive labs supplement the 10 videos in <strong>L14: Caches &amp; the Memory Hierarchy</strong>.
+        Slice 32-bit addresses into <code>Tag | Index | Offset</code>, step read/write traces across direct-mapped,
+        $N$-way set-associative, and fully associative caches (including conflict thrashing and dirty write-backs),
+        and analyze 1-level and 2-level Average Memory Access Time (AMAT). Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c14s1v7 – c14s1v10</span>
+        <h2>1. Cache Geometry, Tag/Index/Offset &amp; Write Strategies</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Address Split &amp; Cache Simulator">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c14s1v7, c14s1v8, c14s1v9 &amp; c14s1v10</span>
+            <h3>Exercise 1: Address Split (Tag | Index | Offset) &amp; Associativity Simulator</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Configure cache capacity, block size, associativity, replacement policy, and write strategy—then inspect
+          32-bit address slicing and step memory accesses through the cache set/way array.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Cache Geometry &amp; Set Count:</strong> For total data capacity $\text{cacheBytes}$, block size $\text{blockBytes} = \text{blockWords} \times 4\text{ B}$, and $N = \text{ways}$ ways per set:
+              $\text{totalLines} = \frac{\text{cacheBytes}}{\text{blockBytes}}$ and $\text{numSets} = \frac{\text{totalLines}}{\text{ways}}$
+              (Direct-Mapped has $\text{ways} = 1$; Fully Associative has $\text{ways} = \text{totalLines}$ and $\text{numSets} = 1$).</li>
+            <li><strong>32-Bit Address Decomposition:</strong> Every byte address splits from LSB to MSB into $32 = |\text{Tag}| + |\text{Index}| + |\text{Offset}|$:
+              $|\text{Offset}| = \log_2(\text{blockBytes})$ bits (the low $2$ bits are the byte offset within a 4-byte Beta word, and the upper $|\text{Offset}| - 2$ bits select the word inside the block),
+              $|\text{Index}| = \log_2(\text{numSets})$ bits ($0$ bits when fully associative), and
+              $|\text{Tag}| = 32 - |\text{Index}| - |\text{Offset}|$ bits.</li>
+            <li><strong>Tag Match &amp; Block Address:</strong> Index selects set $s$; a hit occurs iff some way in set $s$ has $\text{Valid} = 1$ and $\text{Tag}_{\text{line}} = \text{Tag}_{\text{addr}}$. The block's base byte address is $(\text{Tag} \ll (|\text{Index}| + |\text{Offset}|)) \mid (\text{Index} \ll |\text{Offset}|)$ (i.e. address with the lowest $|\text{Offset}|$ bits zeroed).</li>
+            <li><strong>3Cs Miss Classification &amp; Replacement:</strong> On a miss, if the block was never accessed before it is a <strong>compulsory</strong> (cold) miss; otherwise it is a <strong>capacity</strong> miss if a fully associative LRU cache of the same total capacity would also miss, or a <strong>conflict</strong> miss if it missed only because multiple blocks mapped to the same set. Full sets pick a victim by <strong>LRU</strong> (least recently used) or <strong>FIFO</strong> (oldest inserted).</li>
+            <li><strong>Write-Back vs. Write-Through:</strong> Under <strong>write-back</strong>, writes update only the cache line and set its dirty bit $D = 1$; main memory is updated later (a <em>write-back</em>) only if a dirty line ($D = 1$) is evicted. Under <strong>write-through</strong>, every write updates main memory immediately and $D$ stays $0$.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Video c14s1v6</span>
+        <h2>2. Average Memory Access Time (AMAT)</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="AMAT Explorer">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c14s1v6</span>
+            <h3>Exercise 2: Average Memory Access Time (AMAT) Explorer</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Adjust L1 (and optional L2) hit time, hit/miss ratio, and miss penalty to see how small miss-rate reductions
+          dominate average latency and when a cache breaks even against uncached DRAM.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Hit &amp; Miss Ratios:</strong> The hit ratio $h \in [0, 1]$ and miss ratio $\text{MR} = 1 - h$ sum to $1$. Every access probes the cache first (taking $t_{\text{hit}}$); only the fraction $\text{MR}$ that misses also incurs the miss penalty $t_{\text{miss}}$ (so a miss has total latency $t_{\text{hit}} + t_{\text{miss}}$).</li>
+            <li><strong>1-Level AMAT:</strong> $\text{AMAT} = t_{\text{hit}} + \text{MR} \cdot t_{\text{miss}} = h \cdot t_{\text{hit}} + (1 - h) \cdot (t_{\text{hit}} + t_{\text{miss}})$.</li>
+            <li><strong>2-Level Recursive AMAT:</strong> Adding an L2 cache turns L1's miss penalty into L2's AMAT:
+              $\text{AMAT}_2 = t_{\text{hit},2} + \text{MR}_2 \cdot t_{\text{miss},2}$ and
+              $\text{AMAT}_1 = t_{\text{hit},1} + \text{MR}_1 \cdot (t_{\text{hit},2} + \text{MR}_2 \cdot t_{\text{miss},2})$,
+              where $\text{MR}_2$ is the <em>local</em> L2 miss rate (fraction of L1 misses that also miss in L2).</li>
+            <li><strong>Target &amp; Break-Even Hit Rate:</strong> To achieve a target $\text{AMAT}^*$, solve $\text{MR} = \frac{\text{AMAT}^* - t_{\text{hit}}}{t_{\text{miss}}}$ and $h = 1 - \text{MR}$. Setting $\text{AMAT}^* = t_{\text{dram}}$ gives the break-even hit rate over uncached memory (e.g., for $t_{\text{hit}} = 4$ and $t_{\text{miss}} = t_{\text{dram}} = 100$ cycles, break-even is $h = 4\%$, whereas $\text{AMAT}^* = 5$ cycles requires $\text{MR} = \frac{5-4}{100} = 1\% \implies h = 99\%$).</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l14/index.js"></script>
+</body>
+</html>

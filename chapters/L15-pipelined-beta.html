@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L15: Pipelining the Beta — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l15"
+  data-title="L15: Pipelining the Beta"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements the 6 videos in <strong>L15: Pipelining the Beta</strong>.
+        Step through the 5-stage (<code>IF/RF/ALU/MEM/WB</code>) Beta execution pipeline, inspect forwarding paths
+        (<code>BYPASS_ALU</code>, <code>BYPASS_MEM</code>, <code>BYPASS_WB</code>), and trigger classic failure modes:
+        raw data-hazard bubbles without bypassing, unavoidable 1-cycle load-use stalls, and taken-branch flushes.
+        Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c15s1v1 – c15s1v6</span>
+        <h2>1. 5-Stage Beta Pipeline &amp; Hazards</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Pipeline Hazard Timeline">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c15s1v1 – c15s1v6</span>
+            <h3>Exercise 1: 5-Stage (<code>IF/RF/ALU/MEM/WB</code>) Pipeline Hazard Timeline</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Choose a lecture preset or edit the Beta assembly stream, toggle bypassing, load-use stalls, and
+          branch penalties, and step cycle-by-cycle to watch stalls, flushes, and bypass muxes resolve hazards.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>5-stage Beta pipeline (<code>IF/RF/ALU/MEM/WB</code>):</strong> <code>IF</code> fetches $\text{Mem}[\text{PC}]$ and computes $\text{PC}+4$; <code>RF</code> reads source registers ($R_a$, plus $R_b$ for 3-reg <code>OP</code> or $R_c$ for <code>ST</code>) and resolves branches/jumps; <code>ALU</code> computes arithmetic/logic results or <code>LD</code>/<code>ST</code> addresses; <code>MEM</code> performs data memory reads/writes (passing non-load ALU and $\text{PC}+4$ values through); <code>WB</code> writes $R_c$ (or <code>XP</code>) at the rising clock edge. Register $R_{31}$ is hardwired to $0$ and never triggers a hazard.</li>
+            <li><strong>Data hazards (<code>RAW</code>) &amp; bypassing:</strong> A Read-After-Write hazard occurs when an instruction in <code>RF</code> reads a non-$R_{31}$ register whose producer is still in <code>ALU</code>, <code>MEM</code>, or <code>WB</code>. With <strong>Bypassing OFF</strong>, <code>IF</code> and <code>RF</code> freeze (inserting <code>NOP</code> bubbles into <code>ALU</code>) for up to <strong>3 cycles</strong> until <code>WB</code> completes. With <strong>Bypassing ON</strong>, forwarding muxes route results back to <code>RF</code> with priority $\text{ALU} &gt; \text{MEM} &gt; \text{WB} &gt; \text{RegFile}$ (<code>BYPASS_ALU</code>, <code>BYPASS_MEM</code>, <code>BYPASS_WB</code>), giving $0$ stalls on ALU-to-ALU chains.</li>
+            <li><strong>Load-use hazard (1-cycle <code>STALL</code>):</strong> Even with full bypassing enabled, <code>LD</code>/<code>LDR</code> memory data is not ready until the end of <code>MEM</code>. An immediately following consumer in <code>RF</code> while the load is in <code>ALU</code> triggers a <code>LOAD_USE</code> hazard and must stall <strong>1 cycle</strong> (<code>STALL</code>), then receives the loaded word via <code>BYPASS_MEM</code> on the next cycle.</li>
+            <li><strong>Control hazards ($\text{PC}+4$ speculation &amp; <code>FLUSH</code>):</strong> Branches (<code>BEQ</code>/<code>BNE</code>) and jumps (<code>JMP</code>/<code>CALL</code>/<code>RTN</code>) resolve in <code>RF</code>. Speculating $\text{PC}+4$ incurs $0$ penalty on untaken branches; on taken branches or jumps, the wrong-path instruction fetched into <code>IF</code> is annulled in <code>RF</code> (<code>FLUSH</code> $\to$ <code>NOP</code>), costing <strong>1 flush cycle</strong>.</li>
+            <li><strong>Exceptions &amp; interrupts (<code>XP</code> rewrite):</strong> A faulting instruction in stage $i$ (or an external interrupt treated as an <code>IF</code>-stage fault) is rewritten into a magic <code>BNE</code> that saves $\text{PC}+4$ into <code>XP</code> ($R_{30}$), annuls all earlier stages, and redirects $\text{PC}$ to the handler; if multiple exceptions occur simultaneously, the instruction furthest down the pipeline takes precedence.</li>
+            <li><strong>Decomposed CPI &amp; cycle count:</strong> $\text{CPI} = \frac{N_{\text{instr}} + N_{\text{stall}} + N_{\text{flush}}}{N_{\text{instr}}}$. Starting from an empty pipeline (when followed by subsequent instructions), total cycles to drain is $N_{\text{cycles}} = N_{\text{instr}} + N_{\text{stall}} + N_{\text{flush}} + 4$.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l15/index.js"></script>
+</body>
+</html>

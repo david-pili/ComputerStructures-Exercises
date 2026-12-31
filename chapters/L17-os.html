@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L17: Operating Systems — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l17"
+  data-title="L17: Operating Systems"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements the 5 videos in <strong>L17: Virtualizing the Processor (Operating Systems)</strong>.
+        Step through round-robin timesharing, kernel/user mode transitions (<code>PC[31]</code>), <code>UserMState</code> &amp; PCB context switches,
+        and completed vs. retried <code>SVC</code> supervisor calls—and trigger classic OS kernel bugs like missing <code>XP - 4</code> adjustments
+        or skipped PCB save/restore. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c17s1v1 – c17s1v5</span>
+        <h2>1. Processes, Timesharing &amp; Supervisor Calls</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Timesharing, PCB &amp; SVC Trap Stepper">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c17s1v1 – c17s1v5</span>
+            <h3>Exercise 1: Timesharing, PCB &amp; <code>SVC</code> Trap Stepper</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Select a timesharing or <code>SVC</code> scenario, toggle kernel invariants (<code>XP - 4</code> adjustment and
+          <code>UserMState</code> PCB save/restore), and step cycle-by-cycle through user execution, traps, and context switches.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>User vs. Kernel Mode (<code>PC[31]</code>):</strong> User programs execute with supervisor bit $\text{PC}[31] = 0$ inside their own MMU context with external interrupts enabled. On any interrupt or exception, hardware sets $\text{PC}[31] = 1$ (Kernel mode), disabling interrupts and granting access to kernel handlers, <code>UserMState</code>, and the process table (PCBs).</li>
+            <li><strong>Hardware Trap Action &amp; Vectors:</strong> When a trap occurs at $\text{PC}_{\text{trap}}$, hardware saves $\text{XP} = \text{PC}_{\text{trap}} + 4$ into $R_{30}$, aborts any in-flight store (<code>MWR = 0</code>), and forces $\text{PC}$ to the kernel vector: <code>0x80000004</code> for illegal instructions / privileged ops (<code>PRIV_OP</code>) / <code>IllOp</code> dispatch, <code>0x80000008</code> for timer interrupts (<code>TIMER_IRQ</code>), and <code>0x8000000C</code> for dispatched supervisor calls (<code>SVC</code>).</li>
+            <li><strong>Return Address Rule ($\text{XP} - 4$ vs. $\text{XP}$):</strong>
+              <ul>
+                <li><strong>Interrupts &amp; Retried <code>SVC</code> (<code>TIMER_IRQ</code>, <code>SVC_RETRY</code>):</strong> The interrupted instruction did not complete (or a blocked <code>ReadCh</code>/<code>Yield</code>/<code>Halt</code> <code>SVC</code> must re-execute), so the OS sets $\text{PC}_{\text{resume}} = \text{XP} - 4 = \text{PC}_{\text{trap}}$ before returning via <code>JMP(XP)</code>.</li>
+                <li><strong>Completed <code>SVC</code> / Emulated Op (<code>SVC_DONE</code>):</strong> The kernel performed the requested service (e.g., updating saved <code>R0</code> in <code>UserMState</code>), so execution resumes at the <em>next</em> instruction: $\text{PC}_{\text{resume}} = \text{XP} = \text{PC}_{\text{trap}} + 4$.</li>
+              </ul>
+            </li>
+            <li><strong><code>UserMState</code> &amp; PCB Context Switching:</strong> On trap entry, the kernel saves $R_0\dots R_{30}$ into <code>UserMState</code>. When <code>Scheduler()</code> switches from <code>P0</code> to <code>P1</code>, it copies <code>UserMState</code> into <code>P0</code>'s PCB (registers, <code>PC</code>, MMU <code>context</code>), advances <code>CUR</code> round-robin, loads <code>P1</code>'s PCB into <code>UserMState</code> and the MMU context register, and returns to user mode ($\text{PC}[31] = 0$).</li>
+            <li><strong>Failure Modes ("Break It"):</strong>
+              <ul>
+                <li><strong>Missing <code>XP - 4</code> (<code>SKIPPED_INSTRUCTION</code>):</strong> Returning to $\text{XP}$ instead of $\text{XP} - 4$ on <code>TIMER_IRQ</code> or <code>SVC_RETRY</code> silently skips the interrupted/retried instruction.</li>
+                <li><strong>Missing PCB Save/Restore (<code>CORRUPTED_PCB_STATE</code>):</strong> Switching processes without saving/restoring <code>UserMState</code> leaks the outgoing process's registers (such as <code>R0</code>) into the incoming process.</li>
+                <li><strong>User-Mode Privileged Op (<code>PRIV_OP</code>):</strong> Executing a privileged/illegal operation while $\text{PC}[31] = 0$ traps immediately to <code>0x80000004</code>.</li>
+              </ul>
+            </li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l17/index.js"></script>
+</body>
+</html>

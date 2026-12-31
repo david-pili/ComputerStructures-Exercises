@@ -146,8 +146,8 @@ export const UNITS = [
         code: 'L14',
         title: 'Caches & Memory Hierarchy',
         videos: 10,
-        exercises: 0,
-        href: null,
+        exercises: 2,
+        href: 'chapters/L14-caches.html',
         desc: 'Tag/index/offset splits, direct-mapped vs. N-way associativity, LRU/write-back evictions, and AMAT.'
       },
       {
@@ -155,8 +155,8 @@ export const UNITS = [
         code: 'L15',
         title: 'Pipelining the Beta',
         videos: 6,
-        exercises: 0,
-        href: null,
+        exercises: 1,
+        href: 'chapters/L15-pipelined-beta.html',
         desc: '5-stage IF/RF/ALU/MEM/WB pipeline timelines, RAW hazards, forwarding/bypassing, and branch-delay flushes.'
       }
     ]
@@ -171,8 +171,8 @@ export const UNITS = [
         code: 'L16',
         title: 'Virtual Memory',
         videos: 6,
-        exercises: 0,
-        href: null,
+        exercises: 1,
+        href: 'chapters/L16-virtual-memory.html',
         desc: 'MMU VA-to-PA translation, page-table walks, TLB lookups, page faults, and stale TLB flushes.'
       },
       {
@@ -180,8 +180,8 @@ export const UNITS = [
         code: 'L17',
         title: 'Operating Systems',
         videos: 5,
-        exercises: 0,
-        href: null,
+        exercises: 1,
+        href: 'chapters/L17-os.html',
         desc: 'Timesharing, process control blocks, SVC supervisor traps, and kernel/user mode transitions.'
       },
       {
@@ -189,8 +189,8 @@ export const UNITS = [
         code: 'L18',
         title: 'Interrupts & Real-Time',
         videos: 7,
-        exercises: 0,
-        href: null,
+        exercises: 1,
+        href: 'chapters/L18-interrupts.html',
         desc: 'Device ISRs, weak vs. strong priority preemption, and real-time deadline schedulability budgets.'
       },
       {
@@ -198,8 +198,8 @@ export const UNITS = [
         code: 'L19',
         title: 'Synchronization & Semaphores',
         videos: 5,
-        exercises: 0,
-        href: null,
+        exercises: 1,
+        href: 'chapters/L19-synchronization.html',
         desc: 'Producer/consumer interleavings, atomic test-and-set, semaphore wait/signal, and deadlock detection.'
       },
       {
@@ -207,8 +207,8 @@ export const UNITS = [
         code: 'L20',
         title: 'Inter-Process Communication',
         videos: 6,
-        exercises: 0,
-        href: null,
+        exercises: 1,
+        href: 'chapters/L20-communications.html',
         desc: 'Bus, ring, 2D mesh, and crossbar topologies, hop latency, scaling cost, and bisection bandwidth.'
       },
       {
@@ -216,8 +216,8 @@ export const UNITS = [
         code: 'L21',
         title: 'Parallel Processing',
         videos: 6,
-        exercises: 0,
-        href: null,
+        exercises: 2,
+        href: 'chapters/L21-parallel.html',
         desc: 'Amdahl\u2019s Law speedup limits, multicore scaling, and MSI/MESI cache coherence transitions.'
       }
     ]

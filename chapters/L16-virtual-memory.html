@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L16: Virtual Memory — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l16"
+  data-title="L16: Virtual Memory"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements the 6 videos in <strong>L16: Virtual Memory</strong>.
+        Split virtual addresses into <code>VPN | Offset</code>, step hardware MMU translations through the TLB and
+        page table into physical addresses <code>PPN | Offset</code>, and trigger page faults, write-protection traps,
+        and stale TLB hits across context switches. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c16s1v2 – c16s1v6</span>
+        <h2>1. MMU Address Translation, Page Tables, TLBs &amp; Contexts</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="MMU, Page Table &amp; TLB Stepper">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c16s1v2, c16s1v3, c16s1v4, c16s1v5 &amp; c16s1v6</span>
+            <h3>Exercise 1: MMU, Page Table &amp; TLB Translation Stepper</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Configure virtual/physical address widths and page size $2^p$, edit or click bits in a virtual address,
+          and step the MMU through TLB lookup, page-table walk, protection checks, and context switches.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Page Geometry &amp; Address Split:</strong> With page size $2^p$ bytes ($p$ offset bits), an $a_v$-bit virtual address splits into $|\text{VPN}| = v = a_v - p$ high bits and $|\text{Offset}| = p$ low bits ($\text{VA} = \text{VPN} \mid \text{Offset}$). An $a_p$-bit physical address has $|\text{PPN}| = m = a_p - p$ high bits and the same $p$-bit offset ($\text{PA} = \text{PPN} \mid \text{Offset} = (\text{PPN} \ll p) \mid \text{Offset}$).</li>
+            <li><strong>Flat Page-Table Size:</strong> There is one Page Table Entry (PTE) per virtual page, giving $2^v$ entries. If each PTE stores an $m$-bit $\text{PPN}$ plus flag bits (e.g., Resident $R$, Dirty $D$, Read-Only $\text{RO}$), then $\text{PTE bits} = m + \text{flags}$ and total page-table size is $2^v \times \text{PTE bits}$ bits (or $\frac{2^v \times \text{PTE bits}}{8}$ bytes).</li>
+            <li><strong>TLB Hit vs. Page-Table Walk:</strong> Because the page table lives in main memory, a naive translation requires 2 DRAM accesses (PTE read + data read). The <strong>TLB</strong> (a small, fast, typically fully-associative cache of $\text{VPN} \to \text{PPN}$ mappings) is checked first: a <strong>TLB hit</strong> supplies $\text{PPN}$ immediately (1 DRAM access total), whereas a <strong>TLB miss</strong> walks the page table in physical memory and refills the TLB.</li>
+            <li><strong>Resident, Dirty &amp; Protection Traps:</strong> If the PTE has $R = 0$, the page is on secondary storage and the MMU raises a <code>PAGE_FAULT</code> exception so the OS handler can load it (writing back any evicted dirty victim with $D = 1$ first). On a <code>Write</code> access to a page with $\text{RO} = 1$, the MMU raises a <code>PROTECTION_FAULT</code>.</li>
+            <li><strong>Contexts &amp; Stale TLBs:</strong> Each process has its own context (page table). On a context switch, the OS updates the page-table pointer; if the TLB is <em>not</em> flushed and does <em>not</em> tag entries with a hardware context ID ($\text{CTX}$), a matching $\text{VPN}$ hits a <strong>stale TLB entry</strong> from the previous process and translates to the wrong physical page.</li>
+            <li><strong>Hierarchical Page Tables &amp; Physically-Addressed Caches:</strong> A 2-level page directory avoids allocating physical pages for unmapped virtual gaps between stack and heap. Placing the data cache <em>after</em> the MMU (physically addressed) avoids flushing the cache on context switches; keeping the cache index bits inside the $p$-bit page offset lets cache lookup proceed in parallel with TLB translation.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l16/index.js"></script>
+</body>
+</html>

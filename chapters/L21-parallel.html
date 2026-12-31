@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L21: Parallel Processing — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l21"
+  data-title="L21: Parallel Processing"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        These standalone interactive labs supplement the 6 videos in <strong>L21: Parallel Processing</strong>.
+        Explore how serial bottlenecks limit multicore speedup under Amdahl's Law, and step through snoopy MESI
+        cache-coherence transitions across private core caches—including writeback intervention and false-sharing
+        cache-line ping-pong. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c21s1v1 – c21s1v3</span>
+        <h2>1. Parallelism Limits &amp; Amdahl's Law</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Amdahl's Law Explorer">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c21s1v1, c21s1v2 &amp; c21s1v3</span>
+            <h3>Exercise 1: Amdahl's Law Speedup &amp; Serial Bottleneck Explorer</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Adjust the parallelizable fraction $f$ and processor count $P$ to observe how the unparallelizable serial
+          portion $(1 - f)$ caps overall speedup $S$ and degrades parallel efficiency $S / P$.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Normalized Execution Time:</strong> Suppose a workload takes total normalized time $1$ on $1$ processor, split into a <strong>serial fraction</strong> $(1 - f)$ that cannot be parallelized and a <strong>parallelizable fraction</strong> $f \in [0, 1]$ sped up by $P \ge 1$ processors:
+              $T_{\text{new}} = (1 - f) + \frac{f}{P}$.</li>
+            <li><strong>Amdahl's Law Speedup:</strong> The overall speedup $S$ over $1$ processor is
+              $S = \frac{1}{T_{\text{new}}} = \frac{1}{(1 - f) + \frac{f}{P}}$.</li>
+            <li><strong>Infinite-Core Ceiling ($S_{\max}$):</strong> As $P \to \infty$, $\frac{f}{P} \to 0$, so even infinitely many cores cannot beat the serial bottleneck:
+              $S_{\max} = \frac{1}{1 - f}$ (for $f &lt; 1$; e.g., $f = 90\% \implies S_{\max} = 10\times$, while $f = 50\% \implies S_{\max} = 2\times$).</li>
+            <li><strong>Solving for Required Parallel Fraction $f$:</strong> To achieve a target speedup $S^*$ on $P$ cores (requiring $S^* &lt; P$ and $S^* \ge 1$), solve $\frac{1}{S^*} = (1 - f) + \frac{f}{P} = 1 - f\left(1 - \frac{1}{P}\right)$, which gives
+              $f = \frac{1 - 1/S^*}{1 - 1/P} = \frac{P(S^* - 1)}{S^*(P - 1)}$.</li>
+            <li><strong>Parallel Efficiency &amp; Serial Share:</strong> Parallel efficiency is $\eta = \frac{S}{P} \in (0, 1]$ (often written as a percentage). When $(1 - f)$ dominates, adding cores wastes silicon: e.g. $f = 50\%, P = 64$ yields $S &lt; 2\times$ and $\eta &lt; 3.1\%$. The serial share of the <em>new</em> runtime is $\frac{1 - f}{(1 - f) + f/P}$.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c21s1v4 – c21s1v6</span>
+        <h2>2. Shared Memory, Snoopy MESI Coherence &amp; False Sharing</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="MESI Coherence Lab">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c21s1v4, c21s1v5 &amp; c21s1v6</span>
+            <h3>Exercise 2: Snoopy MESI Cache Coherence &amp; False Sharing Lab</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Build or select a multi-core read/write trace on a shared 4-word cache line and step through the snoopy MESI
+          protocol to see how coherence preserves sequential consistency—and how false sharing triggers ping-pong traffic.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>The Four MESI Line States:</strong> Every cache line in each core's private cache is in one of four states:
+              <strong>M (Modified)</strong> — sole valid copy and dirty ($V=1, D=1$, differs from DRAM);
+              <strong>E (Exclusive)</strong> — sole valid copy and clean ($V=1, D=0$, matches DRAM);
+              <strong>S (Shared)</strong> — clean copy ($V=1, D=0$) that may also be cached by other cores;
+              <strong>I (Invalid)</strong> — not present or invalidated ($V=0$).</li>
+            <li><strong>CPU Read Transitions (<code>R</code>):</strong> A read in <code>M</code>, <code>E</code>, or <code>S</code> is a local cache <strong>Hit</strong> (<code>NONE</code> bus event). A read in <code>I</code> is a <strong>Miss</strong> that broadcasts <code>BUS_RD</code>:
+              if no other core caches the line, data comes from <code>MEMORY</code> and the reader enters <code>E</code>;
+              if another core holds <code>E</code> or <code>S</code>, both become <code>S</code>;
+              if another core holds <code>M</code>, that dirty core supplies the data (<code>CORE_k</code>), performs a <strong>write-back</strong> to memory, and both transition to <code>S</code>.</li>
+            <li><strong>CPU Write Transitions (<code>W</code>):</strong> A write in <code>M</code> stays <code>M</code> locally (<code>NONE</code>). A write in <code>E</code> transitions <strong>silently</strong> to <code>M</code> (<code>NONE</code> — no bus transaction needed because no other core holds a copy). A write in <code>S</code> is a coherence hit that broadcasts <code>UPGRADE_INV</code>, invalidating all other sharers (<code>S</code> &rarr; <code>I</code>) and promoting the writer to <code>M</code>. A write in <code>I</code> is a miss that broadcasts <code>BUS_RDX</code> (Read-With-Intent-To-Modify), fetching from a dirty owner (<code>CORE_k</code> + write-back) or <code>MEMORY</code>, invalidating all other cores (<code>M/E/S</code> &rarr; <code>I</code>), and setting the writer to <code>M</code>.</li>
+            <li><strong>Total Bus Traffic:</strong> Every <code>BUS_RD</code>, <code>BUS_RDX</code>, and <code>UPGRADE_INV</code> counts as $1$ snoopy bus transaction:
+              $\text{BusTx} = N_{\text{BUS\_RD}} + N_{\text{BUS\_RDX}} + N_{\text{UPGRADE\_INV}}$.</li>
+            <li><strong>False Sharing:</strong> Cache coherence operates at <strong>cache-line granularity</strong> (here $4$ words / $16\text{ B}$ per line), not per word. When two cores write to <em>different</em> word offsets (e.g., Core 0 writes Word 0 and Core 1 writes Word 1) inside the same cache line, each write still invalidates the other core's line (<code>BUS_RDX</code> or <code>UPGRADE_INV</code>) and forces dirty write-backs on alternating misses—causing <strong>false sharing ping-pong</strong> despite zero logical data sharing.</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l21/index.js"></script>
+</body>
+</html>

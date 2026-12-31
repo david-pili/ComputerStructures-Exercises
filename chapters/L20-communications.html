@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>L20: System-Level Communication — Interactive Supplemental Exercises</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body
+  data-chapter="l20"
+  data-title="L20: System-Level Communication"
+  data-subtitle="Interactive Supplemental Exercises for Video Lectures"
+  data-hub="../index.html"
+>
+  <main class="main-content">
+    <section class="intro-banner">
+      <p>
+        This standalone interactive lab supplements the 6 videos in <strong>L20: System-Level Communication</strong>
+        (<code>c20s1v1</code>–<code>c20s1v6</code>). Explore why modern interconnects moved from shared buses to
+        point-to-point links, compare cost, hop count, bisection bandwidth, and message latency across 7 topologies,
+        and trigger bus contention and $O(N^2)$ crossbar switch blowups. Your progress is saved locally in your browser.
+      </p>
+    </section>
+
+    <!-- Section 1 -->
+    <section id="sec-1" class="topic-section" data-section="sec-1">
+      <div class="section-heading">
+        <span class="section-pill">Videos c20s1v3 – c20s1v6</span>
+        <h2>1. System-Level Interconnect Topologies &amp; Tradeoffs</h2>
+      </div>
+
+      <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Interconnect Topologies">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c20s1v3 – c20s1v6</span>
+            <h3>Exercise 1: Interconnect Topology &amp; Latency / Bisection Calculator</h3>
+          </div>
+          <span class="status-badge" id="badge-ex1">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Select an interconnect topology, scale $N$, link bandwidth, propagation delay, and message size to inspect
+          worst-case routing paths, bisection cuts, and asymptotic hardware-vs.-latency tradeoffs.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Worst-Case Message Latency:</strong> $T_{\text{msg}} = H_{\text{worst}} \cdot t_{\text{prop}} + \frac{L_{\text{msg}}}{\text{BW}}$, where $H_{\text{worst}}$ is the worst-case hop count, $t_{\text{prop}}$ is per-hop propagation delay (cycles), $L_{\text{msg}}$ is message size (bytes), and $\text{BW}$ is link bandwidth (bytes/cycle).</li>
+            <li><strong>Bisection Bandwidth:</strong> Partitioning the $N$ nodes into two equal halves ($\lfloor N/2 \rfloor$ vs. $\lceil N/2 \rceil$) cuts at least $L_{\text{cut}}$ links, giving $\text{BW}_{\text{bisect}} = L_{\text{cut}} \cdot \text{BW}$.</li>
+            <li><strong>Shared Bus:</strong> $1$ shared channel with $N$ node interfaces/switches ($O(N)$ cost), $H_{\text{worst}} = 1$ ($O(1)$), $L_{\text{cut}} = 1$, and max $1$ concurrent message; suffers electrical reflections and capacitive loading as $N$ or clock rate rises.</li>
+            <li><strong>Ring:</strong> $N$ point-to-point links ($O(N)$ cost), max $N$ concurrent messages; <em>bidirectional</em> gives $H_{\text{worst}} = \lfloor N/2 \rfloor$ and $L_{\text{cut}} = 2$, while <em>unidirectional</em> gives $H_{\text{worst}} = N - 1$ ($O(N)$) and $L_{\text{cut}} = 1$.</li>
+            <li><strong>2D Mesh:</strong> Grid of $r = \lfloor \sqrt{N} \rfloor$ rows by $c = \lceil N / r \rceil$ columns ($O(N)$ cost). Links $= 2N - 2\sqrt{N}$ when $N$ is a perfect square (generally $\text{horiz} + (N - c)$), $H_{\text{worst}} = (r - 1) + (c - 1)$ ($O(\sqrt{N})$), and $L_{\text{cut}} = \min(r, c)$.</li>
+            <li><strong>Hypercube &amp; Tree ($O(\log N)$ latency):</strong> A $k$-cube ($N = 2^k$) has $\frac{N}{2}\log_2 N$ links ($O(N\log N)$ cost), $H_{\text{worst}} = \lceil \log_2 N \rceil$, and $L_{\text{cut}} = \lfloor N/2 \rfloor$. A tree has $N - 1$ links ($O(N)$ cost), $H_{\text{worst}} = 2\lceil \log_2 N \rceil$, and $L_{\text{cut}} = 1$ (root bottleneck unless capacity increases toward root).</li>
+            <li><strong>Crossbar &amp; Complete Graph ($O(N^2)$ cost):</strong> A crossbar has $N$ node links and $N^2$ crosspoint switches with $H_{\text{worst}} = 1$, $L_{\text{cut}} = \lfloor N/2 \rfloor$, and max $N$ concurrent messages. A complete graph has $\frac{N(N-1)}{2}$ links, $H_{\text{worst}} = 1$, and $L_{\text{cut}} = \lfloor N/2 \rfloor \lceil N/2 \rceil$.</li>
+            <li><strong>Physical Wire-Length Reality Check:</strong> In 3D space, worst-case physical distance grows at least as $\Omega(\sqrt[3]{N})$ ($\Omega(\sqrt{N})$ on a 2D chip), while buses and crossbars add $O(N)$ capacitive load—making 2D/3D meshes attractive at scale because wires stay short and local.</li>
+          </ul>
+        </details>
+        <div id="ex1-root"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="../js/chapters/l20/index.js"></script>
+</body>
+</html>
