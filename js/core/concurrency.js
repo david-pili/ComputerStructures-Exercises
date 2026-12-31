@@ -666,7 +666,9 @@ export function computeTopologyMetrics({
   } else if (topo === 'tree') {
     links = N - 1;
     switches = links;
-    worstHops = 2 * Math.ceil(Math.log2(N));
+    const dMax = Math.floor(Math.log2(N));
+    const rightMax = N >= Math.pow(2, dMax) + Math.pow(2, dMax - 1) ? dMax : dMax - 1;
+    worstHops = dMax + rightMax;
     bisectionLinks = 1;
     maxConcurrentMsgs = N;
     costOrder = 'O(N)';
@@ -953,5 +955,351 @@ export function simulateMesiCoherence({ numCores = 3, accesses = [] } = {}) {
     falseSharingEvents,
     steps,
     finalStates: [...states]
+  };
+}
+
+export function computeWirePropagation({
+  lengthCm = 18,
+  speedCmPerNs = 18,
+  z0 = 50,
+  rTerm = 50
+} = {}) {
+  const len = Number(lengthCm);
+  const speed = Number(speedCmPerNs);
+  const z = Number(z0);
+  if (!Number.isFinite(len) || len < 0) {
+    throw new Error(`lengthCm must be >= 0, got ${lengthCm}`);
+  }
+  if (!Number.isFinite(speed) || speed <= 0) {
+    throw new Error(`speedCmPerNs must be > 0, got ${speedCmPerNs}`);
+  }
+  if (!Number.isFinite(z) || z <= 0) {
+    throw new Error(`z0 must be > 0, got ${z0}`);
+  }
+
+  const flightTimeNs = len / speed;
+  const roundTripNs = 2 * flightTimeNs;
+
+  let gamma;
+  let effRTerm = rTerm;
+  if (rTerm === Infinity || rTerm === null || rTerm === 'open') {
+    gamma = 1;
+    effRTerm = Infinity;
+  } else {
+    const rt = Number(rTerm);
+    if (!Number.isFinite(rt) || rt < 0) {
+      throw new Error(`rTerm must be >= 0 or Infinity, got ${rTerm}`);
+    }
+    effRTerm = rt;
+    gamma = (rt - z) / (rt + z);
+  }
+
+  const echoAmplitudeRatio = Math.abs(gamma);
+  const matched = echoAmplitudeRatio < 1e-6;
+  const echoDecayBounces = matched
+    ? 0
+    : echoAmplitudeRatio >= 1 - 1e-9
+      ? Infinity
+      : Math.ceil(Math.log(0.05) / Math.log(echoAmplitudeRatio));
+  const settlingTimeNs = matched
+    ? flightTimeNs
+    : echoDecayBounces === Infinity
+      ? Infinity
+      : flightTimeNs + 2 * echoDecayBounces * flightTimeNs;
+
+  return {
+    lengthCm: len,
+    speedCmPerNs: speed,
+    z0: z,
+    rTerm: effRTerm,
+    flightTimeNs,
+    roundTripNs,
+    gamma,
+    reflectionCoeff: gamma,
+    echoAmplitudeRatio,
+    matched,
+    echoDecayBounces,
+    settlingTimeNs
+  };
+}
+
+export function computeSerialLinkRate({
+  lanes = 1,
+  rawGbps = 5,
+  codingEfficiency = 0.8
+} = {}) {
+  const nLanes = Math.trunc(Number(lanes));
+  const rate = Number(rawGbps);
+  const eff = Number(codingEfficiency);
+
+  if (!Number.isInteger(nLanes) || nLanes < 1) {
+    throw new Error(`lanes must be an integer >= 1, got ${lanes}`);
+  }
+  if (!Number.isFinite(rate) || rate < 0) {
+    throw new Error(`rawGbps must be >= 0, got ${rawGbps}`);
+  }
+  if (!Number.isFinite(eff) || eff <= 0 || eff > 1) {
+    throw new Error(`codingEfficiency must be in (0, 1], got ${codingEfficiency}`);
+  }
+
+  const rawTotalGbps = nLanes * rate;
+  const effectiveGbps = rawTotalGbps * eff;
+  const effectiveGBps = effectiveGbps / 8;
+  const rawGBps = rawTotalGbps / 8;
+
+  return {
+    lanes: nLanes,
+    rawGbps: rate,
+    codingEfficiency: eff,
+    rawTotalGbps,
+    effectiveGbps,
+    effectiveGBps,
+    rawGBps,
+    maxRunLength: 5,
+    maxTransitionIntervalBits: 6
+  };
+}
+
+export function computePipelineLimit({
+  baseT = 10,
+  stages = 5,
+  overhead = 1
+} = {}) {
+  const t = Number(baseT);
+  const n = Number(stages);
+  const o = Number(overhead);
+
+  if (!Number.isFinite(t) || t <= 0) {
+    throw new Error(`baseT must be > 0, got ${baseT}`);
+  }
+  if (!Number.isFinite(n) || n < 1) {
+    throw new Error(`stages must be >= 1, got ${stages}`);
+  }
+  if (!Number.isFinite(o) || o < 0) {
+    throw new Error(`overhead must be >= 0, got ${overhead}`);
+  }
+
+  const tClk = t / n + o;
+  const latency = n * tClk;
+  const throughput = 1 / tClk;
+  const speedup = t / tClk;
+  const maxSpeedup = o > 0 ? t / o : Infinity;
+  const efficiency = speedup / n;
+
+  return {
+    baseT: t,
+    stages: n,
+    overhead: o,
+    tClk,
+    latency,
+    throughput,
+    speedup,
+    maxSpeedup,
+    efficiency
+  };
+}
+
+function normIlpReg(tok) {
+  if (tok === null || tok === undefined) return null;
+  if (typeof tok === 'number') {
+    return Number.isInteger(tok) && tok >= 0 && tok < 31 ? `R${tok}` : null;
+  }
+  const s = String(tok).trim().toUpperCase();
+  if (!s || s === 'R31' || s === 'ZERO') return null;
+  if (s === 'BP') return 'R27';
+  if (s === 'LP') return 'R28';
+  if (s === 'SP') return 'R29';
+  if (s === 'XP') return 'R30';
+  if (/^R(\d+)$/.test(s)) {
+    const n = Number(s.slice(1));
+    return n >= 0 && n < 31 ? `R${n}` : null;
+  }
+  return null;
+}
+
+function parseIlpOp(raw, idx) {
+  if (raw && typeof raw === 'object') {
+    const reads = Array.from(new Set((raw.reads || []).map(normIlpReg).filter(Boolean)));
+    const writes = normIlpReg(raw.writes);
+    const asm = raw.asm || `${raw.op || 'OP'}(${reads.join(', ')}${writes ? ' -> ' + writes : ''})`;
+    return { index: idx, asm: String(asm), reads, writes };
+  }
+  const line = String(raw || '').replace(/(?:\/\/|;).*$/, '').trim();
+  const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)\)$/);
+  const op = (m ? m[1] : line.split(/\s+/)[0] || 'NOP').toUpperCase();
+  const args = m
+    ? m[2].split(',').map((a) => a.trim()).filter(Boolean)
+    : line.split(/[\s,]+/).slice(1).filter(Boolean);
+
+  let reads = [];
+  let writes = null;
+  if (op === 'NOP' || op === 'HALT') {
+    reads = [];
+    writes = null;
+  } else if (op === 'ST') {
+    reads = args.length >= 3 ? [normIlpReg(args[0]), normIlpReg(args[2])] : [normIlpReg(args[0])];
+  } else if (op === 'LD' || op === 'LDR') {
+    reads = args.length >= 3 ? [normIlpReg(args[0])] : [];
+    writes = args.length >= 3 ? normIlpReg(args[2]) : normIlpReg(args[1]);
+  } else if (op === 'BEQ' || op === 'BNE' || op === 'BF' || op === 'BT') {
+    reads = [normIlpReg(args[0])];
+    writes = args.length >= 3 ? normIlpReg(args[2]) : null;
+  } else if (op === 'BR' || op === 'CALL') {
+    writes = op === 'CALL' ? 'R28' : args.length >= 2 ? normIlpReg(args[1]) : null;
+  } else if (op === 'JMP' || op === 'RTN') {
+    reads = [op === 'RTN' ? 'R28' : normIlpReg(args[0])];
+    writes = op === 'RTN' ? null : args.length >= 2 ? normIlpReg(args[1]) : null;
+  } else if (op === 'CMOVE') {
+    writes = normIlpReg(args[1]);
+  } else if (op === 'MOVE' || op === 'COM' || op === 'NEG') {
+    reads = [normIlpReg(args[0])];
+    writes = normIlpReg(args[1]);
+  } else if (op.endsWith('C')) {
+    reads = [normIlpReg(args[0])];
+    writes = normIlpReg(args[2]);
+  } else if (args.length >= 3) {
+    reads = [normIlpReg(args[0]), normIlpReg(args[1])];
+    writes = normIlpReg(args[2]);
+  }
+
+  return {
+    index: idx,
+    asm: line,
+    reads: Array.from(new Set(reads.filter(Boolean))),
+    writes
+  };
+}
+
+export function analyzeIlpDependencies(ops = []) {
+  const list = Array.isArray(ops) ? ops : [];
+  const instructions = list.map((op, idx) => parseIlpOp(op, idx));
+  const dependencies = [];
+
+  const lastWriter = new Map();
+  const readersSinceWrite = new Map();
+
+  for (let i = 0; i < instructions.length; i++) {
+    const insn = instructions[i];
+
+    // RAW: reading register written by most recent prior writer
+    for (const r of insn.reads) {
+      if (lastWriter.has(r)) {
+        dependencies.push({
+          from: lastWriter.get(r),
+          to: i,
+          type: 'RAW',
+          reg: r,
+          trueDependency: true,
+          eliminatedByRenaming: false
+        });
+      }
+      if (!readersSinceWrite.has(r)) readersSinceWrite.set(r, []);
+      readersSinceWrite.get(r).push(i);
+    }
+
+    // WAR & WAW: writing register read or previously written
+    const w = insn.writes;
+    if (w) {
+      const readers = readersSinceWrite.get(w) || [];
+      for (const rIdx of readers) {
+        if (rIdx !== i) {
+          dependencies.push({
+            from: rIdx,
+            to: i,
+            type: 'WAR',
+            reg: w,
+            trueDependency: false,
+            eliminatedByRenaming: true
+          });
+        }
+      }
+      if (lastWriter.has(w)) {
+        dependencies.push({
+          from: lastWriter.get(w),
+          to: i,
+          type: 'WAW',
+          reg: w,
+          trueDependency: false,
+          eliminatedByRenaming: true
+        });
+      }
+      lastWriter.set(w, i);
+      readersSinceWrite.set(w, []);
+    }
+  }
+
+  const n = instructions.length;
+  function dagDepth(edges) {
+    if (n === 0) return 0;
+    const dist = new Array(n).fill(1);
+    for (let i = 0; i < n; i++) {
+      for (const e of edges) {
+        if (e.from === i && dist[i] + 1 > dist[e.to]) {
+          dist[e.to] = dist[i] + 1;
+        }
+      }
+    }
+    return Math.max(...dist);
+  }
+
+  const rawDeps = dependencies.filter((d) => d.type === 'RAW');
+  const warCount = dependencies.filter((d) => d.type === 'WAR').length;
+  const wawCount = dependencies.filter((d) => d.type === 'WAW').length;
+  const rawCount = rawDeps.length;
+  const criticalPathAll = dagDepth(dependencies);
+  const criticalPathRenamed = dagDepth(rawDeps);
+
+  return {
+    instructions,
+    dependencies,
+    rawCount,
+    warCount,
+    wawCount,
+    falseDepCount: warCount + wawCount,
+    criticalPathAll,
+    criticalPathRenamed,
+    maxIlpAll: criticalPathAll > 0 ? n / criticalPathAll : 0,
+    maxIlpRenamed: criticalPathRenamed > 0 ? n / criticalPathRenamed : 0
+  };
+}
+
+export function computeSimdSpeedup({
+  elements = 16,
+  lanes = 16,
+  scalarCyclesPerElem = 10,
+  vectorSetupCycles = 4
+} = {}) {
+  const elems = Math.trunc(Number(elements));
+  const nLanes = Math.trunc(Number(lanes));
+  const scalarPer = Number(scalarCyclesPerElem);
+  const vecCyclesPerBatch = Number(vectorSetupCycles);
+
+  if (!Number.isInteger(elems) || elems < 1) {
+    throw new Error(`elements must be >= 1, got ${elements}`);
+  }
+  if (!Number.isInteger(nLanes) || nLanes < 1) {
+    throw new Error(`lanes must be >= 1, got ${lanes}`);
+  }
+  if (!Number.isFinite(scalarPer) || scalarPer <= 0) {
+    throw new Error(`scalarCyclesPerElem must be > 0, got ${scalarCyclesPerElem}`);
+  }
+  if (!Number.isFinite(vecCyclesPerBatch) || vecCyclesPerBatch <= 0) {
+    throw new Error(`vectorSetupCycles must be > 0, got ${vectorSetupCycles}`);
+  }
+
+  const batches = Math.ceil(elems / nLanes);
+  const scalarCycles = elems * scalarPer;
+  const vectorCycles = batches * vecCyclesPerBatch;
+  const speedup = scalarCycles / vectorCycles;
+
+  return {
+    elements: elems,
+    lanes: nLanes,
+    scalarCyclesPerElem: scalarPer,
+    vectorSetupCycles: vecCyclesPerBatch,
+    batches,
+    scalarCycles,
+    vectorCycles,
+    speedup
   };
 }

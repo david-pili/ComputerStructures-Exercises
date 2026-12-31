@@ -1,7 +1,7 @@
 /* Exercise 1: Two-Pass Assembler & Symbol Table Stepper (c10s1v1 - c10s1v4) */
 import { el, btn, setFeedback } from '../../core/dom.js';
-import { checkNumeric, pickRandom } from '../../core/math.js';
-import { assembleBetaTwoPass } from '../../core/beta.js';
+import { checkNumeric, pickRandom, toHex } from '../../core/math.js';
+import { assembleBetaTwoPass, stripBetaComment, extractAsmSymbols } from '../../core/beta.js';
 import {
   createFormulaBox,
   createStatCards,
@@ -198,48 +198,13 @@ const DIAG_CHALLENGES = [
   }
 ];
 
-function fmtHex(val, digits = 8) {
-  return '0x' + (val >>> 0).toString(16).toUpperCase().padStart(digits, '0');
-}
-
-function stripLineComment(raw) {
-  const s = String(raw || '');
-  if (/^\s*\|/.test(s)) return '';
-  const sl = s.indexOf('//');
-  const sc = s.indexOf(';');
-  let cut = s.length;
-  if (sl !== -1) cut = Math.min(cut, sl);
-  if (sc !== -1) cut = Math.min(cut, sc);
-  return s.slice(0, cut).trim();
-}
-
-function extractLineLabels(raw) {
-  let body = stripLineComment(raw);
-  const labels = [];
-  while (true) {
-    const m = body.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$/);
-    if (!m) break;
-    labels.push(m[1]);
-    body = m[2].trim();
-  }
-  const defMatch = body.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/);
-  const symdef = defMatch ? defMatch[1] : null;
-  return { labels, symdef, body };
-}
-
-function extractReferencedIds(raw) {
-  const { body } = extractLineLabels(raw);
-  if (!body) return new Set();
-  const ids = body.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
-  return new Set(ids);
-}
-
 export function initEx1({ markDone }) {
   const root = document.getElementById('ex1-root');
   if (!root) return;
 
   let activePresetId = PRESET_PROGRAMS[0].id;
   let asmResult = null;
+  let parsedAsmLines = [];
   let activeLineIndices = [];
   let stepIndex = 0; // 0 = init, 1..K = Pass 1, K+1 = Transition, K+2..2K+1 = Pass 2
 
@@ -365,10 +330,10 @@ export function initEx1({ markDone }) {
   function reassembleSource() {
     stepper.stop();
     asmResult = assembleBetaTwoPass(sourceArea.value);
+    parsedAsmLines = extractAsmSymbols(asmResult.pass1.map((row) => row.raw));
     activeLineIndices = [];
     asmResult.pass1.forEach((row, idx) => {
-      const { labels, symdef, body } = extractLineLabels(row.raw);
-      if (labels.length > 0 || symdef || body.length > 0) {
+      if (stripBetaComment(row.raw).length > 0) {
         activeLineIndices.push(idx);
       }
     });
@@ -445,7 +410,7 @@ export function initEx1({ markDone }) {
       const lineIdx = activeLineIndices[i];
       const p1 = asmResult.pass1[lineIdx];
       const p2 = asmResult.pass2[lineIdx];
-      const { labels, symdef } = extractLineLabels(p1.raw);
+      const { labels, symdef } = parsedAsmLines[lineIdx] || { labels: [], symdef: null };
       labels.forEach((lbl) => {
         if (!seen.has(lbl) && Object.prototype.hasOwnProperty.call(asmResult.symbols, lbl)) {
           seen.add(lbl);
@@ -523,7 +488,7 @@ export function initEx1({ markDone }) {
             `Pass 1 (Line ${p1.lineNo}): `,
             el('span', { className: 'badge-err', textContent: errMsg })
           ]),
-          `Location counter remains $. = \\text{${fmtHex(nextPc)}}$.`
+          `Location counter remains $. = \\text{${toHex(nextPc, 32)}}$.`
         ]);
       } else {
         setFeedback(
@@ -533,8 +498,8 @@ export function initEx1({ markDone }) {
         );
         const pcExpr =
           p1.size > 0
-            ? `$._{\\text{line}} = \\text{${fmtHex(p1.pc)}},\\quad ._{\\text{next}} = \\text{${fmtHex(p1.pc)}} + ${p1.size} = \\text{${fmtHex(nextPc)}}$`
-            : `$. = \\text{${fmtHex(nextPc)}}$`;
+            ? `$._{\\text{line}} = \\text{${toHex(p1.pc, 32)}},\\quad ._{\\text{next}} = \\text{${toHex(p1.pc, 32)}} + ${p1.size} = \\text{${toHex(nextPc, 32)}}$`
+            : `$. = \\text{${toHex(nextPc, 32)}}$`;
         formulaBox.update([
           el('div', null, [
             `Pass 1 (Line ${p1.lineNo}): `,
@@ -581,14 +546,14 @@ export function initEx1({ markDone }) {
       if (rangeMatch) {
         const off = rangeMatch[1];
         const tgt = rangeMatch[2];
-        const pcPlus4 = fmtHex((p2.pc + 4) >>> 0);
+        const pcPlus4 = toHex((p2.pc + 4) >>> 0, 32);
         formulaBox.update([
-          `Pass 2 (Line ${p2.lineNo}, $\\text{PC} = \\text{${fmtHex(p2.pc)}}$): $\\text{offset} = \\dfrac{\\text{${tgt}} - (\\text{${fmtHex(p2.pc)}} + 4)}{4} = \\dfrac{\\text{${tgt}} - \\text{${pcPlus4}}}{4} = ${off}$`,
+          `Pass 2 (Line ${p2.lineNo}, $\\text{PC} = \\text{${toHex(p2.pc, 32)}}$): $\\text{offset} = \\dfrac{\\text{${tgt}} - (\\text{${toHex(p2.pc, 32)}} + 4)}{4} = \\dfrac{\\text{${tgt}} - \\text{${pcPlus4}}}{4} = ${off}$`,
           `Error: $|${off}|$ lies outside 16-bit signed range $[-32768,\\; 32767]$.`
         ]);
       } else {
         formulaBox.update([
-          `Pass 2 (Line ${p2.lineNo}, $\\text{PC} = \\text{${fmtHex(p2.pc)}}$): symbol resolution failed.`,
+          `Pass 2 (Line ${p2.lineNo}, $\\text{PC} = \\text{${toHex(p2.pc, 32)}}$): symbol resolution failed.`,
           el('div', null, [
             'Error: ',
             el('span', { className: 'badge-err', textContent: p2.error })
@@ -628,7 +593,7 @@ export function initEx1({ markDone }) {
           el('code', { textContent: p1.action }),
           ') \u2014 no machine word emitted.'
         ]),
-        `Current address $. = \\text{${fmtHex((p1.pc + p1.size) >>> 0)}}$.`
+        `Current address $. = \\text{${toHex((p1.pc + p1.size) >>> 0, 32)}}$.`
       ]);
       return;
     }
@@ -638,8 +603,8 @@ export function initEx1({ markDone }) {
       const tgt = offsetMatch[1];
       const pcStr = offsetMatch[2];
       const off = Number(offsetMatch[3]);
-      const pcPlus4 = fmtHex((p2.pc + 4) >>> 0);
-      const imm16Hex = fmtHex(off & 0xffff, 4);
+      const pcPlus4 = toHex((p2.pc + 4) >>> 0, 32);
+      const imm16Hex = toHex(off & 0xffff, 16);
       formulaBox.update([
         `Pass 2 Branch/LDR (Line ${p2.lineNo}, $\\text{PC} = \\text{${pcStr}}$): $\\text{offset} = \\dfrac{\\text{${tgt}} - (\\text{${pcStr}} + 4)}{4} = \\dfrac{\\text{${tgt}} - \\text{${pcPlus4}}}{4} = ${off}$`,
         el('div', null, [
@@ -651,7 +616,7 @@ export function initEx1({ markDone }) {
     } else {
       formulaBox.update([
         el('div', null, [
-          `Pass 2 Encode (Line ${p2.lineNo}, $\\text{PC} = \\text{${fmtHex(p2.pc)}}$): `,
+          `Pass 2 Encode (Line ${p2.lineNo}, $\\text{PC} = \\text{${toHex(p2.pc, 32)}}$): `,
           el('code', { textContent: p2.asm })
         ]),
         el('div', null, [
@@ -701,7 +666,8 @@ export function initEx1({ markDone }) {
     if (phase === 'pass1' && activeLineIdx >= 0) {
       newestLineNo = asmResult.pass1[activeLineIdx].lineNo;
     } else if ((phase === 'pass2' || phase === 'done') && activeLineIdx >= 0) {
-      referencedNames = extractReferencedIds(asmResult.pass1[activeLineIdx].raw);
+      const parsed = parsedAsmLines[activeLineIdx];
+      referencedNames = new Set(parsed ? parsed.referencedIds : []);
     }
 
     if (symEntries.length === 0) {
@@ -719,8 +685,8 @@ export function initEx1({ markDone }) {
           ((phase === 'pass2' || phase === 'done') && referencedNames.has(sym.name));
         const valText =
           sym.kind === 'label'
-            ? `${fmtHex(sym.value)} (${sym.value})`
-            : `${sym.value} (${fmtHex(sym.value, 4)})`;
+            ? `${toHex(sym.value, 32)} (${sym.value})`
+            : `${sym.value} (${toHex(sym.value, 16)})`;
         wrap.append(
           el('span', { className: isHighlighted ? 'gate-pill active' : 'symbol-badge' }, [
             el('span', { textContent: sym.name }),
@@ -776,7 +742,7 @@ export function initEx1({ markDone }) {
         ? '\u2014'
         : p1.action === 'blank / comment'
         ? ''
-        : fmtHex(p1.pc);
+        : toHex(p1.pc, 32);
 
       const p1Cell = !p1Done
         ? '\u2014'
@@ -810,7 +776,7 @@ export function initEx1({ markDone }) {
       tbody.append(tr);
     });
     tbl.append(tbody);
-    asmTableWrap.append(tbl);
+    asmTableWrap.append(el('div', { className: 'table-wrap' }, [tbl]));
   }
 
   function renderStepperView() {
@@ -916,7 +882,7 @@ export function initEx1({ markDone }) {
           }
           return {
             ok: true,
-            msg: `Correct! ${ch1.targetLabel} = ${fmtHex(ch1.expectedAddr)} (${ch1.expectedAddr}) and branch offset = ${ch1.expectedOffset} words.`
+            msg: `Correct! ${ch1.targetLabel} = ${toHex(ch1.expectedAddr, 32)} (${ch1.expectedAddr}) and branch offset = ${ch1.expectedOffset} words.`
           };
         }
       },

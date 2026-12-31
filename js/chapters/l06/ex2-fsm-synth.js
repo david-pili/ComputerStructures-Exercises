@@ -1,6 +1,7 @@
 /* Exercise 2: FSM Truth-Table Synthesizer (c6s1v5) */
 import { el, btn, svgEl, setFeedback, THEME } from '../../core/dom.js';
 import { checkNumeric, pickRandom, toBin } from '../../core/math.js';
+import { solveMinimalSop3 } from '../../core/logic.js';
 import { fsmBitsNeeded, analyzeFsm } from '../../core/timing.js';
 import {
   createFormulaBox,
@@ -91,109 +92,6 @@ function cloneSpecRows(spec) {
 
 function emptyRowsFromSpec(spec) {
   return spec.rows.map((r) => ({ s1: r.s1, s0: r.s0, x: r.x, ns1: 0, ns0: 0, y: 0 }));
-}
-
-function solveMinimalSop3(bits) {
-  // bits: length-8 array indexed by (S1<<2 | S0<<1 | X)
-  let targetMask = 0;
-  const ones = [];
-  for (let m = 0; m < 8; m++) {
-    if (bits[m] === 1) {
-      targetMask |= 1 << m;
-      ones.push(m);
-    }
-  }
-  if (targetMask === 0) {
-    return { latex: '0', minterms: [], literals: 0 };
-  }
-  if (targetMask === 255) {
-    return { latex: '1', minterms: ones, literals: 0 };
-  }
-
-  // Generate all 27 subcubes (d0, d1, d2 in {0,1,2} for S1, S0, X)
-  const subcubes = [];
-  for (let c = 0; c < 27; c++) {
-    const d2 = c % 3; // X
-    const d1 = Math.floor(c / 3) % 3; // S0
-    const d0 = Math.floor(c / 9); // S1
-    const digits = [d0, d1, d2];
-    let hasZero = false;
-    let mask = 0;
-    let size = 0;
-    for (let m = 0; m < 8; m++) {
-      const b0 = (m >> 2) & 1;
-      const b1 = (m >> 1) & 1;
-      const b2 = m & 1;
-      const match =
-        (d0 === 2 || d0 === b0) &&
-        (d1 === 2 || d1 === b1) &&
-        (d2 === 2 || d2 === b2);
-      if (match) {
-        if (bits[m] === 0) {
-          hasZero = true;
-          break;
-        }
-        mask |= 1 << m;
-        size += 1;
-      }
-    }
-    if (!hasZero && mask !== 0) {
-      subcubes.push({ digits, mask, size });
-    }
-  }
-
-  // Keep prime implicants only
-  const primes = subcubes.filter(
-    (p, i) => !subcubes.some((q, j) => j !== i && q.size > p.size && (p.mask & q.mask) === p.mask)
-  );
-
-  // Exact minimum cover (fewest terms, tie-break fewest literals)
-  let bestCover = null;
-  let bestLit = Infinity;
-
-  function litCount(cube) {
-    return cube.digits.filter((d) => d !== 2).length;
-  }
-
-  function search(covered, chosen, curLit) {
-    if (bestCover && (chosen.length > bestCover.length || (chosen.length === bestCover.length && curLit >= bestLit))) {
-      return;
-    }
-    if (covered === targetMask) {
-      bestCover = chosen.slice();
-      bestLit = curLit;
-      return;
-    }
-    const uncovered = targetMask & ~covered;
-    let firstBit = 0;
-    while (((uncovered >> firstBit) & 1) === 0) firstBit += 1;
-    const bitMask = 1 << firstBit;
-    const cands = primes.filter((p) => (p.mask & bitMask) !== 0);
-    cands.sort((a, b) => b.size - a.size);
-    for (let i = 0; i < cands.length; i++) {
-      chosen.push(cands[i]);
-      search(covered | cands[i].mask, chosen, curLit + litCount(cands[i]));
-      chosen.pop();
-    }
-  }
-
-  search(0, [], 0);
-
-  const varLatex = ['S_1', 'S_0', 'X'];
-  const termLatex = (bestCover || []).map((cube) => {
-    const parts = [];
-    cube.digits.forEach((d, idx) => {
-      if (d === 1) parts.push(varLatex[idx]);
-      else if (d === 0) parts.push(`\\bar{${varLatex[idx]}}`);
-    });
-    return parts.length === 0 ? '1' : parts.join('');
-  });
-
-  return {
-    latex: termLatex.join(' + '),
-    minterms: ones,
-    literals: bestLit
-  };
 }
 
 function buildTransitionsFromRows(rows) {
@@ -570,7 +468,7 @@ export function initEx2({ markDone }) {
       );
     });
     tbl.append(tbody);
-    return tbl;
+    return el('div', { className: 'table-wrap' }, [tbl]);
   }
 
   function render() {

@@ -67,18 +67,18 @@ export const UNITS = [
         code: 'L07',
         title: 'Performance Measures',
         videos: 6,
-        exercises: 1,
+        exercises: 2,
         href: 'chapters/L07-performance.html',
-        desc: 'Latency vs. throughput, valid pipeline contours, clock period bottlenecks, and k-stage speedup.'
+        desc: 'Latency vs. throughput, valid pipeline contours, clock period bottlenecks, synchronous vs. 4-phase self-timed handshakes, and fork-join timing.'
       },
       {
         id: 'l08',
         code: 'L08',
         title: 'Design Tradeoffs',
         videos: 5,
-        exercises: 1,
+        exercises: 2,
         href: 'chapters/L08-tradeoffs.html',
-        desc: 'Dynamic power scaling and delay-vs-area tradeoffs across ripple-carry, carry-select, and carry-lookahead adders.'
+        desc: 'Dynamic power scaling, delay-vs-area tradeoffs across RCA/CSA/CLA adders, and array vs. carry-save multipliers.'
       }
     ]
   },
@@ -119,9 +119,9 @@ export const UNITS = [
         code: 'L11',
         title: 'Compilers',
         videos: 5,
-        exercises: 1,
+        exercises: 2,
         href: 'chapters/L11-compilers.html',
-        desc: 'Expression AST traversal, register allocation, temp spilling, and Beta assembly code generation.'
+        desc: 'Expression AST traversal, register allocation, statement compilation templates, peephole merging, and multi-pass CFG optimizations.'
       },
       {
         id: 'l12',
@@ -207,18 +207,18 @@ export const UNITS = [
         code: 'L20',
         title: 'Inter-Process Communication',
         videos: 6,
-        exercises: 1,
+        exercises: 2,
         href: 'chapters/L20-communications.html',
-        desc: 'Bus, ring, 2D mesh, and crossbar topologies, hop latency, scaling cost, and bisection bandwidth.'
+        desc: 'Bus, ring, 2D mesh, and crossbar topologies, bisection bandwidth, transmission-line termination, and 8b/10b differential signaling.'
       },
       {
         id: 'l21',
         code: 'L21',
         title: 'Parallel Processing',
         videos: 6,
-        exercises: 2,
+        exercises: 3,
         href: 'chapters/L21-parallel.html',
-        desc: 'Amdahl\u2019s Law speedup limits, multicore scaling, and MSI/MESI cache coherence transitions.'
+        desc: 'Amdahl\u2019s Law speedup limits, MSI/MESI cache coherence, pipeline depth limits, ILP register renaming, and SIMD vector predication.'
       }
     ]
   }

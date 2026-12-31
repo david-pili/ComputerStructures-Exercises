@@ -23,13 +23,13 @@ const MODE_PRESETS = [
     id: 'atomic-mutex',
     label: 'Atomic Mutex Bank Debit',
     shortLabel: 'Atomic Mutex',
-    note: 'lock = 1 serializes the LD/SUB/ST critical section so T0 debits $100 -> $50 before T1 enters and debits $50 -> $0.'
+    note: 'lock = 1 serializes the LD/SUB/ST critical section so T0 debits 100 USD -> 50 USD before T1 enters and debits 50 USD -> 0 USD.'
   },
   {
     id: 'race-no-lock',
     label: 'Break It: Race Without Lock',
     shortLabel: 'Race Without Lock',
-    note: 'Without mutual exclusion, T0 and T1 both load $100 before either stores; T1 overwrites T0\'s debit with stale $50 (LOST_UPDATE).'
+    note: 'Without mutual exclusion, T0 and T1 both load 100 USD before either stores; T1 overwrites T0\'s debit with stale 50 USD (LOST_UPDATE).'
   },
   {
     id: 'lost-wakeup',
@@ -91,7 +91,7 @@ const CHALLENGE_BOUND_VARIANTS = [
 const CHALLENGE_DIAG_VARIANTS = [
   {
     question:
-      'Threads T0 and T1 both run LD(balance), SUB 50, ST(balance) concurrently on a $100 account with no lock semaphore. Both load $100 and store $50, leaving $50 instead of $0. Diagnose the bug and identify the proper fix:',
+      'Threads T0 and T1 both run LD(balance), SUB 50, ST(balance) concurrently on a 100 USD account with no lock semaphore. Both load 100 USD and store 50 USD, leaving 50 USD instead of 0 USD. Diagnose the bug and identify the proper fix:',
     primaryLabel: 'Observed Fault:',
     primaryOptions: [
       { value: 'LOST_UPDATE', label: 'LOST_UPDATE (unprotected critical section race)' },
@@ -107,7 +107,7 @@ const CHALLENGE_DIAG_VARIANTS = [
     ],
     secondaryExpected: 'MUTEX_LOCK_1',
     explanation:
-      'Interleaving LD/SUB/ST without mutual exclusion causes a LOST_UPDATE race; wrapping the critical section with wait(lock)/signal(lock) (lock = 1) yields $0.'
+      'Interleaving LD/SUB/ST without mutual exclusion causes a LOST_UPDATE race; wrapping the critical section with wait(lock)/signal(lock) (lock = 1) yields 0 USD.'
   },
   {
     question:
@@ -209,8 +209,8 @@ function describeStepDetail(step) {
   if (step.blocked) return `${step.thread} blocked waiting for ${step.sem} = 0`;
   if (step.action === 'PUT') return `Inserted item into buffer (occupancy = ${step.bufferCount})`;
   if (step.action === 'GET') return `Removed item from buffer (occupancy = ${step.bufferCount})`;
-  if (step.action === 'LD_BAL') return `Loaded shared balance = $${step.balance} into thread register`;
-  if (step.action === 'SUB_ST_BAL') return `Debited $50 and stored balance = $${step.balance}`;
+  if (step.action === 'LD_BAL') return `Loaded shared balance = ${step.balance} USD into thread register`;
+  if (step.action === 'SUB_ST_BAL') return `Debited 50 USD and stored balance = ${step.balance} USD`;
   if (step.action === 'WAIT_CHECK') return `Non-atomic check saw ${step.sem} = ${step.semaphores[step.sem]} > 0`;
   if (step.action === 'WAIT_DEC') return `Non-atomic decrement set ${step.sem} = ${step.semaphores[step.sem]}`;
   if (step.action === 'WAIT') return `Acquired ${step.sem} -> ${step.sem} = ${step.semaphores[step.sem]}`;

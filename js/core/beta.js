@@ -187,6 +187,40 @@ function stripComment(raw) {
   return s.slice(0, cut).trim();
 }
 
+export function stripBetaComment(line) {
+  return stripComment(line);
+}
+
+export function extractAsmSymbols(lines) {
+  const list = Array.isArray(lines)
+    ? lines.map((l) => String(l))
+    : String(lines || '').split(/\r?\n/);
+
+  return list.map((raw, idx) => {
+    let body = stripComment(raw);
+    const labels = [];
+    while (true) {
+      const m = body.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$/);
+      if (!m) break;
+      labels.push(m[1]);
+      body = m[2].trim();
+    }
+    const defMatch = body.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/);
+    const symdef = defMatch ? defMatch[1] : null;
+    const referencedIds = body
+      ? Array.from(new Set(body.match(/[A-Za-z_][A-Za-z0-9_]*/g) || []))
+      : [];
+    return {
+      lineNo: idx + 1,
+      raw,
+      labels,
+      symdef,
+      body,
+      referencedIds
+    };
+  });
+}
+
 function lookupAsmSymbol(name, symbols, currentPc) {
   if (name === '.') return currentPc >>> 0;
   if (Object.prototype.hasOwnProperty.call(symbols, name)) {
@@ -2439,5 +2473,643 @@ export function evalBetaControlSignals(
       regWrite,
       hazards
     }
+  };
+}
+
+/* ==========================================================================
+ * L11: Statement Templates, Peephole Optimization & Multi-Pass CFG Optimizer
+ * ========================================================================== */
+
+export function compileStatementTemplate(kind) {
+  const k = String(kind || '').trim().toLowerCase();
+
+  if (k === 'array') {
+    return {
+      kind: 'array',
+      title: 'Array Element Access (x = a[i])',
+      cCode: 'int a[10];\nx = a[i];',
+      betaAsm: [
+        'LD(R31, i, R1)',
+        'MULC(R1, 4, R1)',
+        'LD(R1, a, R2)',
+        'ST(R2, x, R31)'
+      ],
+      branchesPerIter: 0,
+      insnCount: 4,
+      ok: true,
+      phase: 'CODEGEN',
+      error: null,
+      explanation:
+        'Scale index i by element byte size (bsize = 4 for 32-bit int), then add base address "a" in LD(R1, a, R2) to load a[i].'
+    };
+  }
+
+  if (k === 'if-else') {
+    return {
+      kind: 'if-else',
+      title: 'Conditional Statement (if / else)',
+      cCode: 'if (expr)\n  stmt1;\nelse\n  stmt2;',
+      betaAsm: [
+        '// compile_expr(expr) -> R1',
+        'BF(R1, Lelse)',
+        '// compile_statement(stmt1)',
+        'BR(Lend)',
+        'Lelse:',
+        '// compile_statement(stmt2)',
+        'Lend:'
+      ],
+      branchesPerIter: 1,
+      insnCount: 4,
+      ok: true,
+      phase: 'CODEGEN',
+      error: null,
+      explanation:
+        'Evaluates test expression into R1, branches over the THEN block with BF(R1, Lelse), and skips the ELSE block with BR(Lend).'
+    };
+  }
+
+  if (k === 'while-2br') {
+    return {
+      kind: 'while-2br',
+      title: 'While Loop (Standard 2-Branch Template)',
+      cCode: 'while (expr)\n  stmt;',
+      betaAsm: [
+        'Lloop:',
+        '// compile_expr(expr) -> R1',
+        'BF(R1, Lend)',
+        '// compile_statement(stmt)',
+        'BR(Lloop)',
+        'Lend:'
+      ],
+      branchesPerIter: 2,
+      insnCount: 4,
+      ok: true,
+      phase: 'CODEGEN',
+      error: null,
+      explanation:
+        'Top-tested while loop executes two branches per iteration: conditional exit BF(R1, Lend) and backward jump BR(Lloop).'
+    };
+  }
+
+  if (k === 'while-1br') {
+    return {
+      kind: 'while-1br',
+      title: 'While Loop (Optimized 1-Branch Template)',
+      cCode: 'while (expr)\n  stmt;',
+      betaAsm: [
+        'BR(Ltest)',
+        'Lloop:',
+        '// compile_statement(stmt)',
+        'Ltest:',
+        '// compile_expr(expr) -> R1',
+        'BT(R1, Lloop)'
+      ],
+      branchesPerIter: 1,
+      insnCount: 4,
+      ok: true,
+      phase: 'CODEGEN',
+      error: null,
+      explanation:
+        'Initial BR(Ltest) enters the test once; each loop iteration executes only one branch instruction (BT(R1, Lloop)) at the bottom.'
+    };
+  }
+
+  if (k === 'peephole') {
+    return {
+      kind: 'peephole',
+      title: 'Peephole Optimization (CMOVE + OP -> OPC)',
+      cCode: 'y = x - 3;',
+      unoptimizedAsm: [
+        'LD(R31, x, R1)',
+        'CMOVE(3, R2)',
+        'SUB(R1, R2, R1)',
+        'ST(R1, y, R31)'
+      ],
+      betaAsm: [
+        'LD(R31, x, R1)',
+        'SUBC(R1, 3, R1)',
+        'ST(R1, y, R31)'
+      ],
+      branchesPerIter: 0,
+      insnCount: 3,
+      savedInstructions: 1,
+      ok: true,
+      phase: 'PEEPHOLE',
+      error: null,
+      explanation:
+        'Peephole pass merges CMOVE(3, R2) + SUB(R1, R2, R1) into a single immediate instruction SUBC(R1, 3, R1), saving 1 instruction and 1 register.'
+    };
+  }
+
+  if (k === 'type-error') {
+    return {
+      kind: 'type-error',
+      title: 'Semantic Type Error (Break It)',
+      cCode: 'int x;\nx = "bananas";',
+      betaAsm: [],
+      branchesPerIter: 0,
+      insnCount: 0,
+      ok: false,
+      phase: 'SEMANTIC_TYPE_CHECK',
+      error: 'Type mismatch: cannot assign string literal "bananas" to int variable x.',
+      explanation:
+        'Syntactically valid assignment AST (var = literal), but the compiler frontend semantic checker rejects incompatible types (int vs string).'
+    };
+  }
+
+  throw new Error(`Unknown statement template kind "${kind}"`);
+}
+
+const CFG_PASS_ORDER = Object.freeze(['DCE', 'CONST_PROP', 'CONST_FOLD', 'BRANCH_PRUNE']);
+
+export function createInitialCfgState() {
+  return {
+    round: 1,
+    passIndex: 0,
+    lastPass: null,
+    nextPass: CFG_PASS_ORDER[0],
+    changed: false,
+    noChangeStreak: 0,
+    done: false,
+    changes: [],
+    entry: 'B0',
+    liveOut: ['Z'],
+    blocks: [
+      {
+        id: 'B0',
+        label: 'Entry',
+        stmts: [
+          { lhs: 'Z', expr: '0' },
+          { lhs: 'X', expr: '3' },
+          { lhs: '_t1', expr: 'X > 2' }
+        ],
+        branch: { cond: '_t1', trueTarget: 'B1', falseTarget: 'B2' },
+        next: null
+      },
+      {
+        id: 'B1',
+        label: 'Then',
+        stmts: [
+          { lhs: 'Y', expr: 'X + 4' },
+          { lhs: 'Z', expr: 'Y * 2' }
+        ],
+        branch: null,
+        next: 'B3'
+      },
+      {
+        id: 'B2',
+        label: 'Else',
+        stmts: [
+          { lhs: 'W', expr: 'X + 10' },
+          { lhs: 'Z', expr: 'W' }
+        ],
+        branch: null,
+        next: 'B3'
+      },
+      {
+        id: 'B3',
+        label: 'Return Z',
+        stmts: [],
+        branch: null,
+        next: null
+      }
+    ]
+  };
+}
+
+function cloneCfgBlocks(blocks) {
+  return (blocks || []).map((b) => ({
+    id: b.id,
+    label: b.label || b.id,
+    stmts: (b.stmts || []).map((s) => ({ lhs: s.lhs, expr: String(s.expr) })),
+    branch: b.branch ? { ...b.branch } : null,
+    next: b.next ?? null
+  }));
+}
+
+function extractCfgVars(expr) {
+  return String(expr || '').match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) || [];
+}
+
+function evalConstCfgExpr(expr) {
+  const src = String(expr || '').trim();
+  if (!src) return null;
+  if (/[A-Za-z_]/.test(src)) return null;
+
+  const tokens = [];
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    const two = src.slice(i, i + 2);
+    if (two === '>=' || two === '<=' || two === '==' || two === '!=' || two === '&&' || two === '||') {
+      tokens.push({ type: 'op', val: two });
+      i += 2;
+      continue;
+    }
+    if ('+-*/><()'.includes(ch)) {
+      tokens.push({ type: 'op', val: ch });
+      i++;
+      continue;
+    }
+    if (/[0-9]/.test(ch)) {
+      const m = src.slice(i).match(/^\d+/);
+      tokens.push({ type: 'num', val: parseInt(m[0], 10) });
+      i += m[0].length;
+      continue;
+    }
+    return null;
+  }
+
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const consume = () => tokens[pos++];
+
+  function parseLogicOr() {
+    let left = parseLogicAnd();
+    while (peek() && peek().type === 'op' && peek().val === '||') {
+      consume();
+      const right = parseLogicAnd();
+      left = left || right ? 1 : 0;
+    }
+    return left;
+  }
+
+  function parseLogicAnd() {
+    let left = parseEq();
+    while (peek() && peek().type === 'op' && peek().val === '&&') {
+      consume();
+      const right = parseEq();
+      left = left && right ? 1 : 0;
+    }
+    return left;
+  }
+
+  function parseEq() {
+    let left = parseRel();
+    while (peek() && peek().type === 'op' && (peek().val === '==' || peek().val === '!=')) {
+      const op = consume().val;
+      const right = parseRel();
+      left = op === '==' ? (left === right ? 1 : 0) : (left !== right ? 1 : 0);
+    }
+    return left;
+  }
+
+  function parseRel() {
+    let left = parseAdd();
+    while (peek() && peek().type === 'op' && ['>', '<', '>=', '<='].includes(peek().val)) {
+      const op = consume().val;
+      const right = parseAdd();
+      if (op === '>') left = left > right ? 1 : 0;
+      else if (op === '<') left = left < right ? 1 : 0;
+      else if (op === '>=') left = left >= right ? 1 : 0;
+      else left = left <= right ? 1 : 0;
+    }
+    return left;
+  }
+
+  function parseAdd() {
+    let left = parseMul();
+    while (peek() && peek().type === 'op' && (peek().val === '+' || peek().val === '-')) {
+      const op = consume().val;
+      const right = parseMul();
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseMul() {
+    let left = parseUnary();
+    while (peek() && peek().type === 'op' && (peek().val === '*' || peek().val === '/')) {
+      const op = consume().val;
+      const right = parseUnary();
+      if (op === '/' && right === 0) return null;
+      left = op === '*' ? left * right : Math.trunc(left / right);
+    }
+    return left;
+  }
+
+  function parseUnary() {
+    if (peek() && peek().type === 'op' && peek().val === '-') {
+      consume();
+      const v = parseUnary();
+      return v === null ? null : -v;
+    }
+    if (peek() && peek().type === 'op' && peek().val === '+') {
+      consume();
+      return parseUnary();
+    }
+    return parsePrimary();
+  }
+
+  function parsePrimary() {
+    const tok = peek();
+    if (!tok) return null;
+    if (tok.type === 'num') {
+      consume();
+      return tok.val;
+    }
+    if (tok.type === 'op' && tok.val === '(') {
+      consume();
+      const v = parseLogicOr();
+      if (!peek() || peek().val !== ')') return null;
+      consume();
+      return v;
+    }
+    return null;
+  }
+
+  try {
+    const res = parseLogicOr();
+    if (res === null || pos < tokens.length || !Number.isFinite(res)) return null;
+    return res;
+  } catch (e) {
+    return null;
+  }
+}
+
+function reachableBlockIds(blocks, entryId) {
+  const byId = new Map(blocks.map((b) => [b.id, b]));
+  const visited = new Set();
+  const queue = byId.has(entryId) ? [entryId] : [];
+  if (queue.length > 0) visited.add(entryId);
+  while (queue.length > 0) {
+    const id = queue.shift();
+    const b = byId.get(id);
+    if (!b) continue;
+    const succs = b.branch ? [b.branch.trueTarget, b.branch.falseTarget] : b.next ? [b.next] : [];
+    for (const s of succs) {
+      if (s && byId.has(s) && !visited.has(s)) {
+        visited.add(s);
+        queue.push(s);
+      }
+    }
+  }
+  return visited;
+}
+
+export function stepCfgOptimization(cfgState) {
+  const base = cfgState && Array.isArray(cfgState.blocks) ? cfgState : createInitialCfgState();
+  const blocks = cloneCfgBlocks(base.blocks);
+  const entry = base.entry || (blocks[0] ? blocks[0].id : 'B0');
+  const liveOut = Array.isArray(base.liveOut) ? [...base.liveOut] : ['Z'];
+
+  if (base.done) {
+    return {
+      ...base,
+      blocks,
+      changed: false,
+      changes: []
+    };
+  }
+
+  const passIdx = Number.isInteger(base.passIndex) ? base.passIndex % CFG_PASS_ORDER.length : 0;
+  const passName = base.nextPass && CFG_PASS_ORDER.includes(base.nextPass)
+    ? base.nextPass
+    : CFG_PASS_ORDER[passIdx];
+  const round = Number.isInteger(base.round) ? base.round : 1;
+  const changes = [];
+  let nextBlocks = blocks;
+
+  if (passName === 'DCE') {
+    const reach = reachableBlockIds(blocks, entry);
+    const removedBlocks = blocks.filter((b) => !reach.has(b.id)).map((b) => b.id);
+    if (removedBlocks.length > 0) {
+      changes.push(`Removed unreachable block(s): ${removedBlocks.join(', ')}`);
+      nextBlocks = blocks.filter((b) => reach.has(b.id));
+    }
+
+    const byId = new Map(nextBlocks.map((b) => [b.id, b]));
+    const liveInMap = new Map(nextBlocks.map((b) => [b.id, new Set()]));
+    const liveOutMap = new Map(nextBlocks.map((b) => [b.id, new Set()]));
+
+    let dfChanged = true;
+    while (dfChanged) {
+      dfChanged = false;
+      for (let i = nextBlocks.length - 1; i >= 0; i--) {
+        const b = nextBlocks[i];
+        const succs = b.branch ? [b.branch.trueTarget, b.branch.falseTarget] : b.next ? [b.next] : [];
+        const newOut = new Set();
+        if (succs.length === 0) {
+          liveOut.forEach((v) => newOut.add(v));
+        } else {
+          succs.forEach((s) => {
+            const sIn = liveInMap.get(s);
+            if (sIn) sIn.forEach((v) => newOut.add(v));
+          });
+        }
+        const live = new Set(newOut);
+        if (b.branch && b.branch.cond) {
+          extractCfgVars(b.branch.cond).forEach((v) => live.add(v));
+        }
+        for (let k = b.stmts.length - 1; k >= 0; k--) {
+          const st = b.stmts[k];
+          live.delete(st.lhs);
+          extractCfgVars(st.expr).forEach((v) => live.add(v));
+        }
+        const prevIn = liveInMap.get(b.id);
+        if (
+          live.size !== prevIn.size ||
+          Array.from(live).some((v) => !prevIn.has(v))
+        ) {
+          liveInMap.set(b.id, live);
+          liveOutMap.set(b.id, newOut);
+          dfChanged = true;
+        } else {
+          liveOutMap.set(b.id, newOut);
+        }
+      }
+    }
+
+    nextBlocks.forEach((b) => {
+      const live = new Set(liveOutMap.get(b.id));
+      if (b.branch && b.branch.cond) {
+        extractCfgVars(b.branch.cond).forEach((v) => live.add(v));
+      }
+      const kept = [];
+      for (let k = b.stmts.length - 1; k >= 0; k--) {
+        const st = b.stmts[k];
+        if (!live.has(st.lhs)) {
+          changes.push(`${b.id}: eliminated dead assignment "${st.lhs} = ${st.expr}"`);
+        } else {
+          kept.unshift(st);
+          live.delete(st.lhs);
+          extractCfgVars(st.expr).forEach((v) => live.add(v));
+        }
+      }
+      b.stmts = kept;
+    });
+  } else if (passName === 'CONST_PROP') {
+    const predsMap = new Map(nextBlocks.map((b) => [b.id, []]));
+    nextBlocks.forEach((b) => {
+      const succs = b.branch ? [b.branch.trueTarget, b.branch.falseTarget] : b.next ? [b.next] : [];
+      succs.forEach((s) => {
+        if (predsMap.has(s)) predsMap.get(s).push(b.id);
+      });
+    });
+
+    const outEnv = new Map(nextBlocks.map((b) => [b.id, new Map()]));
+    const inEnv = new Map(nextBlocks.map((b) => [b.id, new Map()]));
+    const NAC = Symbol('NAC');
+
+    let cpChanged = true;
+    while (cpChanged) {
+      cpChanged = false;
+      for (const b of nextBlocks) {
+        const preds = predsMap.get(b.id) || [];
+        const merged = new Map();
+        if (preds.length > 0) {
+          const allKeys = new Set();
+          preds.forEach((p) => {
+            const pMap = outEnv.get(p);
+            if (pMap) pMap.forEach((_, k) => allKeys.add(k));
+          });
+          allKeys.forEach((k) => {
+            let val = undefined;
+            for (const p of preds) {
+              const pMap = outEnv.get(p);
+              const pv = pMap ? pMap.get(k) : undefined;
+              if (pv === undefined) continue;
+              if (pv === NAC) {
+                val = NAC;
+                break;
+              }
+              if (val === undefined) val = pv;
+              else if (val !== pv) {
+                val = NAC;
+                break;
+              }
+            }
+            if (val !== undefined) merged.set(k, val);
+          });
+        }
+        inEnv.set(b.id, merged);
+
+        const cur = new Map(merged);
+        b.stmts.forEach((st) => {
+          const trimmed = st.expr.trim();
+          if (/^-?\d+$/.test(trimmed)) {
+            cur.set(st.lhs, Number(trimmed));
+          } else {
+            let subExpr = st.expr;
+            cur.forEach((v, k) => {
+              if (typeof v === 'number') {
+                subExpr = subExpr.replace(new RegExp(`\\b${k}\\b`, 'g'), String(v));
+              }
+            });
+            if (/^-?\d+$/.test(subExpr.trim())) {
+              cur.set(st.lhs, Number(subExpr.trim()));
+            } else {
+              cur.set(st.lhs, NAC);
+            }
+          }
+        });
+
+        const prevOut = outEnv.get(b.id);
+        if (
+          cur.size !== prevOut.size ||
+          Array.from(cur.entries()).some(([k, v]) => prevOut.get(k) !== v)
+        ) {
+          outEnv.set(b.id, cur);
+          cpChanged = true;
+        }
+      }
+    }
+
+    nextBlocks.forEach((b) => {
+      const cur = new Map(inEnv.get(b.id));
+      b.stmts.forEach((st) => {
+        const before = st.expr;
+        let after = before;
+        cur.forEach((v, k) => {
+          if (typeof v === 'number') {
+            after = after.replace(new RegExp(`\\b${k}\\b`, 'g'), String(v));
+          }
+        });
+        if (after !== before) {
+          st.expr = after;
+          changes.push(`${b.id}: propagated constant in "${st.lhs} = ${before}" -> "${st.lhs} = ${after}"`);
+        }
+        if (/^-?\d+$/.test(after.trim())) {
+          cur.set(st.lhs, Number(after.trim()));
+        } else {
+          cur.set(st.lhs, NAC);
+        }
+      });
+      if (b.branch && b.branch.cond) {
+        const beforeCond = b.branch.cond;
+        let afterCond = beforeCond;
+        cur.forEach((v, k) => {
+          if (typeof v === 'number') {
+            afterCond = afterCond.replace(new RegExp(`\\b${k}\\b`, 'g'), String(v));
+          }
+        });
+        if (afterCond !== beforeCond) {
+          b.branch.cond = afterCond;
+          changes.push(`${b.id}: propagated constant branch condition "${beforeCond}" -> "${afterCond}"`);
+        }
+      }
+    });
+  } else if (passName === 'CONST_FOLD') {
+    nextBlocks.forEach((b) => {
+      b.stmts.forEach((st) => {
+        if (/^-?\d+$/.test(st.expr.trim())) return;
+        const val = evalConstCfgExpr(st.expr);
+        if (val !== null) {
+          const prev = st.expr;
+          st.expr = String(val);
+          changes.push(`${b.id}: folded "${st.lhs} = ${prev}" -> "${st.lhs} = ${st.expr}"`);
+        }
+      });
+      if (b.branch && b.branch.cond && !/^-?\d+$/.test(b.branch.cond.trim())) {
+        const cVal = evalConstCfgExpr(b.branch.cond);
+        if (cVal !== null) {
+          const prev = b.branch.cond;
+          b.branch.cond = String(cVal);
+          changes.push(`${b.id}: folded branch condition "${prev}" -> "${cVal}"`);
+        }
+      }
+    });
+  } else if (passName === 'BRANCH_PRUNE') {
+    nextBlocks.forEach((b) => {
+      if (b.branch && /^-?\d+$/.test(String(b.branch.cond).trim())) {
+        const condVal = Number(b.branch.cond);
+        const taken = condVal !== 0;
+        const chosen = taken ? b.branch.trueTarget : b.branch.falseTarget;
+        const pruned = taken ? b.branch.falseTarget : b.branch.trueTarget;
+        b.branch = null;
+        b.next = chosen;
+        changes.push(`${b.id}: pruned constant branch (${condVal}) -> always goto ${chosen} (dropped edge to ${pruned})`);
+      }
+    });
+    const reach = reachableBlockIds(nextBlocks, entry);
+    const dead = nextBlocks.filter((b) => !reach.has(b.id)).map((b) => b.id);
+    if (dead.length > 0) {
+      nextBlocks = nextBlocks.filter((b) => reach.has(b.id));
+      changes.push(`Removed unreachable block(s): ${dead.join(', ')}`);
+    }
+  }
+
+  const changed = changes.length > 0;
+  const noChangeStreak = changed ? 0 : (base.noChangeStreak || 0) + 1;
+  const nextPassIndex = (passIdx + 1) % CFG_PASS_ORDER.length;
+  const nextRound = nextPassIndex === 0 ? round + 1 : round;
+  const done = noChangeStreak >= CFG_PASS_ORDER.length;
+
+  return {
+    round: nextRound,
+    passIndex: nextPassIndex,
+    lastPass: passName,
+    nextPass: CFG_PASS_ORDER[nextPassIndex],
+    changed,
+    noChangeStreak,
+    done,
+    changes,
+    entry,
+    liveOut,
+    blocks: nextBlocks
   };
 }

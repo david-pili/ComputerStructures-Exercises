@@ -541,7 +541,22 @@ button:focus-visible {
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 6px;
-  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.table-wrap > .data-table,
+.table-wrap > .stack-frame-table,
+.table-wrap > .control-rom-grid {
+  border: none;
+  border-radius: 0;
 }
 
 .data-table th,
@@ -661,7 +676,7 @@ button:focus-visible {
 /* Ex 2: Sliders */
 .slider-row {
   display: grid;
-  grid-template-columns: 44px 1fr 72px;
+  grid-template-columns: minmax(44px, auto) minmax(0, 1fr) minmax(72px, auto);
   align-items: center;
   gap: 0.6rem;
   margin-bottom: 0.45rem;
@@ -923,7 +938,7 @@ button:focus-visible {
 
 @media (max-width: 920px) {
   .layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .sidebar {
     position: static;
@@ -941,9 +956,23 @@ button:focus-visible {
 .mb-sm { margin-bottom: 0.65rem; }
 .input-xs { width: 72px; font-family: var(--mono); }
 .input-sm { width: 92px; font-family: var(--mono); }
-.input-md { width: 190px; font-family: var(--mono); }
-.input-flex-wide { flex: 1; min-width: 240px; }
-.inline-label { display: inline-flex; align-items: center; gap: 4px; font-size: 0.86rem; }
+.input-md { width: 190px; max-width: 100%; font-family: var(--mono); }
+.input-flex-wide { flex: 1 1 180px; min-width: 0; max-width: 100%; }
+.inline-label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 0.86rem; max-width: 100%; min-width: 0; }
+.exercise-card,
+.panel,
+.challenge-box,
+.mono-block {
+  min-width: 0;
+  max-width: 100%;
+}
+.challenge-row > *,
+.challenge-box select,
+.challenge-box input,
+.toolbar select {
+  max-width: 100%;
+  min-width: 0;
+}
 .text-ok { color: var(--green); font-weight: 700; }
 .text-muted { color: var(--muted); }
 .text-sm { font-size: 0.86rem; }
@@ -1359,16 +1388,25 @@ a.hub-card:hover {
 /* CMOS & VTC Layouts */
 .cmos-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 0.9rem;
   align-items: start;
 }
 
 .vtc-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 1.2fr) minmax(240px, 1fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 0.9rem;
   align-items: start;
+}
+
+.vtc-grid > *,
+.fsm-grid > *,
+.asm-layout > *,
+.compiler-grid > *,
+.cmos-grid > *,
+.timing-grid > * {
+  min-width: 0;
 }
 
 .switch-card {
@@ -1393,8 +1431,11 @@ a.hub-card:hover {
 }
 
 @media (max-width: 780px) {
-  .vtc-grid {
-    grid-template-columns: 1fr;
+  .vtc-grid,
+  .fsm-grid,
+  .asm-layout,
+  .compiler-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1410,22 +1451,16 @@ a.hub-card:hover {
 
 .fsm-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 1.15fr) minmax(240px, 1fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 0.9rem;
   align-items: start;
 }
 
 .timing-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 0.75rem;
   align-items: start;
-}
-
-@media (max-width: 780px) {
-  .fsm-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* M3 Shared Bitfield, Assembler/Trace Table & Turing Tape Classes */
@@ -1565,7 +1600,7 @@ a.hub-card:hover {
 /* Assembler & Trace Tables */
 .asm-layout {
   display: grid;
-  grid-template-columns: minmax(250px, 1fr) minmax(320px, 1.4fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 0.9rem;
   align-items: start;
 }
@@ -1712,16 +1747,10 @@ a.hub-card:hover {
   color: var(--green);
 }
 
-@media (max-width: 780px) {
-  .asm-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* M4 Shared L11-L13 Classes: Expression Compiler, Stack Frames, Control-ROM & Beta Datapath */
 .compiler-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 1.05fr) minmax(280px, 1.25fr);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr);
   gap: 0.9rem;
   align-items: start;
 }
@@ -1773,7 +1802,6 @@ a.hub-card:hover {
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 8px;
-  overflow: hidden;
 }
 
 .stack-frame-table th,
@@ -1840,7 +1868,6 @@ a.hub-card:hover {
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 8px;
-  overflow: hidden;
 }
 
 .control-rom-grid th,
@@ -1914,12 +1941,6 @@ a.hub-card:hover {
   background: var(--red-soft);
   border-color: var(--red);
   color: var(--red);
-}
-
-@media (max-width: 780px) {
-  .compiler-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* M5 Shared L14 Cache Set Table & L15 Cycle Grid */
@@ -2191,4 +2212,24 @@ a.hub-card:hover {
 
 .slider-row.amat-slider-row {
   grid-template-columns: 160px 1fr 118px;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    position: static;
+  }
+  .progress-panel {
+    min-width: 0;
+    flex: 1 1 220px;
+  }
+}
+
+@media (max-width: 600px) {
+  .slider-row.amat-slider-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .slider-row.amat-slider-row > input[type="range"] {
+    grid-column: 1 / -1;
+    order: 3;
+  }
 }

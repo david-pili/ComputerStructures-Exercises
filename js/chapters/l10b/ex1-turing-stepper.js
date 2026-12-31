@@ -921,7 +921,7 @@ export function initEx1(ctx) {
 
     tablePanel.append(
       el('div', { className: 'panel-title', textContent: title }),
-      tbl
+      el('div', { className: 'table-wrap' }, [tbl])
     );
   }
 

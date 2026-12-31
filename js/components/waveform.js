@@ -75,6 +75,8 @@ export function renderWaveformSvg({
   totalTime,
   stepWidth = 40,
   clockPeriod = null,
+  clockEdges = null,
+  skipEdgeEndpoints = false,
   signals = [],
   bands = [],
   markers = [],
@@ -99,17 +101,117 @@ export function renderWaveformSvg({
 
   const labelColW = 108;
   const padR = 24;
-  const topPad = 24;
   const rowGap = 10;
   const axisH = 28;
   const svgW = Math.max(360, Number(width) || 680);
   const plotW = Math.max(180, svgW - labelColW - padR);
+  const plotLeft = labelColW;
+  const plotRight = labelColW + plotW;
+
+  const xOf = (t) => labelColW + (Math.max(0, Math.min(T, t)) / T) * plotW;
+
+  // Pre-compute band and marker label bounding intervals & assign collision-free lanes
+  const labelSpecs = [];
+  const bandLayouts = [];
+  bandList.forEach((band) => {
+    const s = Number(band.start ?? band.t0 ?? band.from ?? 0);
+    const e = Number(band.end ?? band.t1 ?? band.to ?? s);
+    if (!(e > s)) return;
+    const x1 = xOf(s);
+    const x2 = xOf(e);
+    const pal = bandPalette(band);
+    const entry = { band, x1, x2, pal, labelLayout: null };
+    bandLayouts.push(entry);
+
+    if (band.label) {
+      const text = String(band.label);
+      const estW = text.length * 6.2 + 8;
+      const cx = (x1 + x2) / 2;
+      let anchor = 'middle';
+      let tx = cx;
+      let left = cx - estW / 2;
+      let right = cx + estW / 2;
+      if (right > plotRight) {
+        anchor = 'end';
+        tx = Math.min(plotRight, Math.max(plotLeft + estW, x2));
+        left = tx - estW;
+        right = tx;
+      } else if (left < plotLeft) {
+        anchor = 'start';
+        tx = Math.max(plotLeft, Math.min(plotRight - estW, x1));
+        left = tx;
+        right = tx + estW;
+      }
+      const spec = { kind: 'band', text, tx, anchor, left, right, fill: pal.text, lane: 0 };
+      entry.labelLayout = spec;
+      labelSpecs.push(spec);
+    }
+  });
+
+  const markerLayouts = [];
+  markerList.forEach((m) => {
+    const t = Number(m.time ?? m.t ?? 0);
+    const x = xOf(t);
+    const col = m.color || THEME.red;
+    const entry = { m, x, col, labelLayout: null };
+    markerLayouts.push(entry);
+
+    if (m.label) {
+      const text = String(m.label);
+      const estW = text.length * 6.2 + 8;
+      let anchor = 'start';
+      let tx = x + 4;
+      let left = tx;
+      let right = tx + estW;
+      if (right > plotRight) {
+        anchor = 'end';
+        tx = x - 4;
+        left = tx - estW;
+        right = tx;
+      }
+      if (left < plotLeft) {
+        anchor = 'start';
+        tx = Math.max(plotLeft, x + 4);
+        left = tx;
+        right = tx + estW;
+      }
+      const spec = { kind: 'marker', text, tx, anchor, left, right, fill: col, lane: 0 };
+      entry.labelLayout = spec;
+      labelSpecs.push(spec);
+    }
+  });
+
+  // Assign lanes using horizontal interval collision avoidance across both bands & markers
+  const lanes = [];
+  const orderedSpecs = labelSpecs
+    .slice()
+    .sort((a, b) => a.left - b.left || (a.kind === 'band' ? -1 : 1));
+  orderedSpecs.forEach((spec) => {
+    let assigned = -1;
+    for (let li = 0; li < lanes.length; li++) {
+      const conflicts = lanes[li].some(
+        (occ) => !(spec.right + 2 <= occ.left || spec.left - 2 >= occ.right)
+      );
+      if (!conflicts) {
+        assigned = li;
+        break;
+      }
+    }
+    if (assigned === -1) {
+      assigned = lanes.length;
+      lanes.push([]);
+    }
+    spec.lane = assigned;
+    lanes[assigned].push({ left: spec.left, right: spec.right });
+  });
+
+  const usedLanes = lanes.length;
+  const laneStep = 14;
+  const topPad = usedLanes > 0 ? Math.max(40, 28 + (usedLanes - 1) * laneStep) : 24;
   const tracksH = Math.max(1, sigList.length) * (rowHeight + rowGap);
   const svgH = topPad + tracksH + axisH;
   const tracksTop = topPad;
   const tracksBot = topPad + tracksH - rowGap;
-
-  const xOf = (t) => labelColW + (Math.max(0, Math.min(T, t)) / T) * plotW;
 
   const uid = ++patternSeq;
   const hatchWarnId = `wave-hatch-warn-${uid}`;
@@ -151,13 +253,7 @@ export function renderWaveformSvg({
   svg.appendChild(defs);
 
   // Shaded vertical time bands (setup/hold/forbidden windows)
-  bandList.forEach((band) => {
-    const s = Number(band.start ?? band.t0 ?? band.from ?? 0);
-    const e = Number(band.end ?? band.t1 ?? band.to ?? s);
-    if (!(e > s)) return;
-    const x1 = xOf(s);
-    const x2 = xOf(e);
-    const pal = bandPalette(band);
+  bandLayouts.forEach(({ x1, x2, pal, labelLayout }) => {
     const g = svgEl('g');
     g.appendChild(
       svgEl('rect', {
@@ -172,19 +268,19 @@ export function renderWaveformSvg({
         'stroke-dasharray': '3,2'
       })
     );
-    if (band.label) {
+    if (labelLayout) {
       g.appendChild(
         svgEl(
           'text',
           {
-            x: (x1 + x2) / 2,
-            y: tracksTop - 8,
-            'text-anchor': 'middle',
+            x: labelLayout.tx,
+            y: tracksTop - 13 - labelLayout.lane * laneStep,
+            'text-anchor': labelLayout.anchor,
             'font-size': '10',
             'font-weight': '700',
-            fill: pal.text
+            fill: labelLayout.fill
           },
-          String(band.label)
+          labelLayout.text
         )
       );
     }
@@ -234,29 +330,37 @@ export function renderWaveformSvg({
   }
 
   // Optional rising clock-edge guide lines & edge triangles
-  if (Number.isFinite(clockPeriod) && clockPeriod > 0) {
+  let edgeTimes = [];
+  if (Array.isArray(clockEdges)) {
+    edgeTimes = clockEdges.filter((t) => Number.isFinite(t) && t >= 0 && t <= T);
+  } else if (Number.isFinite(clockPeriod) && clockPeriod > 0) {
     for (let t = 0; t <= T + 1e-9; t += clockPeriod) {
-      const x = xOf(t);
-      svg.appendChild(
-        svgEl('line', {
-          x1: x,
-          y1: tracksTop - 2,
-          x2: x,
-          y2: axisY,
-          stroke: THEME.amberEdge,
-          'stroke-width': '1.2',
-          'stroke-dasharray': '4,3',
-          'stroke-opacity': '0.65'
-        })
-      );
-      svg.appendChild(
-        svgEl('polygon', {
-          points: `${x},${tracksTop - 9} ${x - 4},${tracksTop - 2} ${x + 4},${tracksTop - 2}`,
-          fill: THEME.amber
-        })
-      );
+      const clamped = Math.min(T, Number(t.toFixed(6)));
+      if (skipEdgeEndpoints && (clamped <= 1e-9 || clamped >= T - 1e-9)) continue;
+      edgeTimes.push(clamped);
     }
   }
+  edgeTimes.forEach((t) => {
+    const x = xOf(t);
+    svg.appendChild(
+      svgEl('line', {
+        x1: x,
+        y1: tracksTop - 2,
+        x2: x,
+        y2: axisY,
+        stroke: THEME.amberEdge,
+        'stroke-width': '1.2',
+        'stroke-dasharray': '4,3',
+        'stroke-opacity': '0.65'
+      })
+    );
+    svg.appendChild(
+      svgEl('polygon', {
+        points: `${x},${tracksTop - 9} ${x - 4},${tracksTop - 2} ${x + 4},${tracksTop - 2}`,
+        fill: THEME.amber
+      })
+    );
+  });
 
   // Horizontal time axis baseline
   svg.appendChild(
@@ -409,10 +513,7 @@ export function renderWaveformSvg({
   });
 
   // Vertical markers (e.g., clock edges, sample cursors, violation indicators)
-  markerList.forEach((m) => {
-    const t = Number(m.time ?? m.t ?? 0);
-    const x = xOf(t);
-    const col = m.color || THEME.red;
+  markerLayouts.forEach(({ m, x, col, labelLayout }) => {
     const g = svgEl('g');
     g.appendChild(
       svgEl('line', {
@@ -433,19 +534,19 @@ export function renderWaveformSvg({
         })
       );
     }
-    if (m.label) {
+    if (labelLayout) {
       g.appendChild(
         svgEl(
           'text',
           {
-            x: x + 4,
-            y: tracksTop - 11,
-            'text-anchor': 'start',
+            x: labelLayout.tx,
+            y: tracksTop - 13 - labelLayout.lane * laneStep,
+            'text-anchor': labelLayout.anchor,
             'font-size': '10',
             'font-weight': '700',
-            fill: col
+            fill: labelLayout.fill
           },
-          String(m.label)
+          labelLayout.text
         )
       );
     }

@@ -24,9 +24,9 @@
     <section class="intro-banner">
       <p>
         This standalone interactive lab supplements <strong>L11: Compilers</strong> (<code>c11s1v1</code>–<code>c11s1v5</code>).
-        Enter any arithmetic expression or load a lecture preset, step post-order through its Expression AST to watch
-        <code>compile_expr</code> allocate registers and emit Beta assembly, and toggle <strong>Break It</strong> to see
-        single-register clobbering corrupt live operands. Your progress is saved locally in your browser.
+        Step post-order through Expression AST compilation and register allocation in Exercise 1, then explore
+        statement templates, array indexing, peephole merging, semantic type errors, and multi-pass CFG optimization
+        in Exercise 2. Your progress is saved locally in your browser.
       </p>
     </section>
 
@@ -60,6 +60,39 @@
           </ul>
         </details>
         <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c11s1v2 – c11s1v5</span>
+        <h2>2. Statement Templates, Peephole &amp; CFG Optimization</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="Statements &amp; CFG Optimizer">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c11s1v2 – c11s1v5</span>
+            <h3>Exercise 2: Statement Codegen, Peephole &amp; Multi-Pass CFG Optimizer</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">Pending</span>
+        </div>
+        <p class="exercise-desc">
+          Inspect Beta code templates for arrays, conditionals, loops, peephole merging, and semantic type errors,
+          then step through iterative Control Flow Graph (CFG) optimization passes until fixed-point convergence.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Array element indexing (<code>c11s1v2</code>):</strong> Arrays occupy contiguous memory words starting at index $0$. To access <code>a[i]</code> for 32-bit <code>int</code> elements ($\text{bsize} = 4$ bytes), evaluate index $i$ into $R_1$, scale by $\text{bsize}$ via <code>MULC(R1, 4, R1)</code>, and add base address <code>a</code> in <code>LD(R1, a, R2)</code>.</li>
+            <li><strong>Peephole optimization (<code>c11s1v2</code>, <code>c11s1v4</code>):</strong> Examining adjacent Beta instructions merges <code>CMOVE(c, R2)</code> followed by <code>OP(R1, R2, R1)</code> into a single immediate instruction <code>OPC(R1, c, R1)</code> (such as <code>ADDC(R1, 7, R1)</code> or <code>SUBC(R1, 3, R1)</code>), saving $1$ instruction and freeing $1$ temporary register.</li>
+            <li><strong><code>compile_statement</code> templates (<code>c11s1v3</code>):</strong> <code>IF / ELSE</code> evaluates the test into <code>R1</code>, branches with <code>BF(R1, Lelse)</code>, and skips the else block via <code>BR(Lend)</code>. A standard <code>WHILE</code> loop runs $2$ branches per iteration (<code>BF(R1, Lend)</code> and <code>BR(Lloop)</code>), whereas the optimized 1-branch <code>WHILE</code> enters with a single <code>BR(Ltest)</code> and executes only $1$ branch per iteration at the bottom: <code>BT(R1, Lloop)</code>.</li>
+            <li><strong>Frontend analysis &amp; type checking (<code>c11s1v4</code>):</strong> The scanner builds tokens (rejecting malformed tokens such as <code>3x</code>), the parser constructs a syntax tree, and semantic analysis consults the symbol table to reject incompatible operand types—for instance <code>int x; x = "bananas";</code> fails <code>SEMANTIC_TYPE_CHECK</code> even though its assignment syntax is valid.</li>
+            <li><strong>Basic blocks &amp; multi-pass CFG optimization (<code>c11s1v5</code>):</strong> A Control Flow Graph (CFG) partitions IR into single-entry, single-exit basic blocks. Single-predecessor blocks inherit constants directly from their predecessor, while multi-predecessor join blocks can use only facts true across all predecessors. Iterating simple passes — <strong>Dead Code Elimination</strong> (<code>DCE</code>, deleting unused assignments and unreachable blocks), <strong>Constant Propagation</strong> (<code>CONST_PROP</code>), <strong>Constant Folding</strong> (<code>CONST_FOLD</code>), and <strong>Branch Pruning</strong> (<code>BRANCH_PRUNE</code>, converting constant branches to unconditional jumps and deleting unreachable blocks) — reduces the lecture CFG from $4$ blocks / $7$ statements down to $3$ reachable blocks (<code>B0</code>, <code>B1</code>, <code>B3</code>; <code>B2</code> pruned) and $1$ surviving assignment (<code>Z = 14</code> in <code>B1</code>).</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
       </article>
     </section>
   </main>

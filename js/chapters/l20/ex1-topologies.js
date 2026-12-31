@@ -606,7 +606,7 @@ function renderDetailedSvg(svg, metrics) {
 
     svg.appendChild(
       svgEl('text', { x: 240, y: 278, 'text-anchor': 'middle', 'font-size': '10.5', fill: THEME.muted },
-        `Tree: ${metrics.links} links, root cut = 1 link, bound H_worst = 2*ceil(log2 N) = ${worstHops} hops`
+        `Tree: ${metrics.links} links, root cut = 1 link, diameter H_worst = ${worstHops} hops`
       )
     );
     return;

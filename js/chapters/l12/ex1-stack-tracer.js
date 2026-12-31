@@ -737,7 +737,7 @@ export function initEx1({ markDone }) {
     });
 
     tbl.append(tbody);
-    traceTableWrap.append(tbl);
+    traceTableWrap.append(el('div', { className: 'table-wrap' }, [tbl]));
   }
 
   function isSlotFaulty(slot, curState) {
@@ -867,7 +867,7 @@ export function initEx1({ markDone }) {
     }
 
     tbl.append(tbody);
-    stackTableWrap.append(tbl);
+    stackTableWrap.append(el('div', { className: 'table-wrap' }, [tbl]));
 
     // Compact planned frame blueprint from buildStackFrameLayout()
     blueprintWrap.innerHTML = '';

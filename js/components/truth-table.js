@@ -68,7 +68,7 @@ export function createInteractiveTruthTable({
   });
 
   tbl.append(tbody);
-  return tbl;
+  return el('div', { className: 'table-wrap' }, [tbl]);
 }
 
 export function createKmapGrid({

@@ -137,7 +137,7 @@ export function initEx1({ markDone }) {
   const exprInput = el('input', {
     id: 'l11-expr-input',
     type: 'text',
-    size: '36',
+    className: 'input-flex-wide',
     value: PRESET_EXPRS[0].expr,
     'aria-label': 'Arithmetic expression to compile'
   });
@@ -631,7 +631,7 @@ export function initEx1({ markDone }) {
       }
     }
     tbl.append(tbody);
-    asmTableWrap.append(tbl);
+    asmTableWrap.append(el('div', { className: 'table-wrap' }, [tbl]));
   }
 
   function renderStats(sim) {

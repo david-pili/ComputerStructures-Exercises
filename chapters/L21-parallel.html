@@ -23,24 +23,25 @@
   <main class="main-content">
     <section class="intro-banner">
       <p>
-        These standalone interactive labs supplement the 6 videos in <strong>L21: Parallel Processing</strong>.
-        Explore how serial bottlenecks limit multicore speedup under Amdahl's Law, and step through snoopy MESI
-        cache-coherence transitions across private core caches—including writeback intervention and false-sharing
-        cache-line ping-pong. Your progress is saved locally in your browser.
+        These standalone interactive labs supplement the 6 videos in <strong>L21: Parallel Processing</strong>
+        (<code>c21s1v1</code>–<code>c21s1v6</code>). Explore pipeline depth limits, ILP register renaming, and
+        SIMD vector execution, analyze how serial bottlenecks limit multicore speedup under Amdahl's Law, and step
+        through snoopy MESI cache-coherence transitions and false-sharing ping-pong. Your progress is saved locally
+        in your browser.
       </p>
     </section>
 
     <!-- Section 1 -->
     <section id="sec-1" class="topic-section" data-section="sec-1">
       <div class="section-heading">
-        <span class="section-pill">Videos c21s1v1 – c21s1v3</span>
+        <span class="section-pill">Video c21s1v3</span>
         <h2>1. Parallelism Limits &amp; Amdahl's Law</h2>
       </div>
 
       <article id="ex-1" class="exercise-card" data-ex="ex1" data-nav="Amdahl's Law Explorer">
         <div class="exercise-header">
           <div>
-            <span class="video-ref">c21s1v1, c21s1v2 &amp; c21s1v3</span>
+            <span class="video-ref">c21s1v3</span>
             <h3>Exercise 1: Amdahl's Law Speedup &amp; Serial Bottleneck Explorer</h3>
           </div>
           <span class="status-badge" id="badge-ex1">In Progress</span>
@@ -105,6 +106,41 @@
           </ul>
         </details>
         <div id="ex2-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 3 -->
+    <section id="sec-3" class="topic-section" data-section="sec-3">
+      <div class="section-heading">
+        <span class="section-pill">Videos c21s1v1 – c21s1v2</span>
+        <h2>3. Instruction-Level Parallelism (ILP), Renaming &amp; SIMD Vectors</h2>
+      </div>
+
+      <article id="ex-3" class="exercise-card" data-ex="ex3" data-nav="ILP &amp; SIMD Vectors">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c21s1v1 &amp; c21s1v2</span>
+            <h3>Exercise 3: Pipeline Depth Limits, ILP Dependencies &amp; SIMD Vector Lab</h3>
+          </div>
+          <span class="status-badge" id="badge-ex3">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Explore why latch and skew overhead cap deep pipelining, classify true (<code>RAW</code>) vs. false
+          (<code>WAR</code>/<code>WAW</code>) hazards under register renaming, and compare $L$-lane SIMD vector
+          speedup and predication against scalar execution.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Pipeline Depth Overhead Limit (<code>c21s1v1</code>):</strong> Splitting combinational work $T$ into $N$ pipeline stages with per-stage register/skew/imbalance overhead $O$ yields clock period $t_{\text{clk}} = \frac{T}{N} + O$ and speedup $S(N) = \frac{T}{T/N + O}$. As $N \to \infty$, $t_{\text{clk}} \to O$, capping speedup at $\lim_{N\to\infty} S(N) = \frac{T}{O}$ while deeper pipelines also increase branch and load-use <code>CPI_stall</code>.</li>
+            <li><strong>ILP Dependencies &amp; Register Renaming (<code>c21s1v1</code>):</strong>
+              <strong>RAW (Read-After-Write)</strong> is a <em>true</em> data dependency where an instruction reads a value produced by an earlier write; it constrains execution order even with renaming.
+              <strong>WAR (Write-After-Read)</strong> and <strong>WAW (Write-After-Write)</strong> are <em>false</em> (name) dependencies caused by reusing architectural registers; hardware <strong>register renaming</strong> assigns fresh temporary physical registers to each write, eliminating all <code>WAR</code> and <code>WAW</code> edges so only <code>RAW</code> dependencies limit out-of-order / superscalar execution.</li>
+            <li><strong>SIMD / Vector Execution (<code>c21s1v2</code>):</strong> Replicating $L$ parallel datapaths under a single control unit executes $L$ operations per instruction. Processing $E$ data elements takes $\lceil E / L \rceil \cdot C_{\text{vec}}$ vector cycles vs. $E \cdot C_{\text{scalar}}$ scalar cycles, giving speedup $S_{\text{vec}} = \frac{E \cdot C_{\text{scalar}}}{\lceil E / L \rceil \cdot C_{\text{vec}}}$ (e.g., $E = 16, L = 16, C_{\text{scalar}} = 10, C_{\text{vec}} = 4 \implies 160 / 4 = 40\times$).</li>
+            <li><strong>Vector Predication (<code>c21s1v2</code>):</strong> Because all $L$ SIMD lanes share one instruction stream, data-dependent conditionals cannot branch per lane. Instead, a vector compare (e.g., <code>CMPLT.V</code>) sets per-lane <strong>predicate flags</strong>, and predicated instructions (<code>ADDC.V.iftrue</code>) update only the lanes whose local predicate is true.</li>
+          </ul>
+        </details>
+        <div id="ex3-root"></div>
       </article>
     </section>
   </main>

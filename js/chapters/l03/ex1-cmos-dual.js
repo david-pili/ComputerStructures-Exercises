@@ -58,8 +58,8 @@ const PRESETS = [
   { id: 'inv', label: 'Inverter (1-in)', varCount: 1, pullup: 'single', pulldown: 'single' },
   { id: 'nand2', label: 'NAND2 (2-in)', varCount: 2, pullup: 'parallel', pulldown: 'series' },
   { id: 'nor2', label: 'NOR2 (2-in)', varCount: 2, pullup: 'series', pulldown: 'parallel' },
-  { id: 'oai21', label: '!(A + BC) (3-in)', varCount: 3, pullup: 'par_ser', pulldown: 'ser_par' },
-  { id: 'aoi21', label: '!(A(B + C)) (3-in)', varCount: 3, pullup: 'ser_par', pulldown: 'par_ser' },
+  { id: 'oai21', label: '!(A(B + C)) (3-in)', varCount: 3, pullup: 'par_ser', pulldown: 'ser_par' },
+  { id: 'aoi21', label: '!(A + BC) (3-in)', varCount: 3, pullup: 'ser_par', pulldown: 'par_ser' },
   { id: 'break_short', label: 'Break It: Short', varCount: 2, pullup: 'parallel', pulldown: 'parallel' },
   { id: 'break_float', label: 'Break It: Float', varCount: 2, pullup: 'series', pulldown: 'series' }
 ];
@@ -75,13 +75,13 @@ const BUILD_TARGETS = [
     prompt: 'Build the 3-input inverting gate F = !(A + B\u00b7C) from lecture c3s1v5.',
     varNames: ['A', 'B', 'C'],
     expectedOut: '11100000',
-    hint: 'Pullup conducts when A=0 OR (B=0 AND C=0): A || (B \u2014 C). Dualize to Pulldown: A \u2014 (B || C).'
+    hint: 'Pullup conducts when A=0 AND (B=0 OR C=0): A \u2014 (B || C). Dualize to Pulldown: A || (B \u2014 C).'
   },
   {
     prompt: 'Build the 3-input inverting gate F = !(A\u00b7(B + C)).',
     varNames: ['A', 'B', 'C'],
     expectedOut: '11111000',
-    hint: 'Pullup conducts when A=0 AND (B=0 OR C=0): A \u2014 (B || C). Dualize to Pulldown: A || (B \u2014 C).'
+    hint: 'Pullup conducts when A=0 OR (B=0 AND C=0): A || (B \u2014 C). Dualize to Pulldown: A \u2014 (B || C).'
   },
   {
     prompt: 'Build a 3-input NAND3 gate (Y = 0 only when A = B = C = 1).',

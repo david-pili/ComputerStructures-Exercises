@@ -1,7 +1,7 @@
 /* Exercise 1: VTC & Static Discipline Explorer (c2s2v1, c2s3v1, c2s4v1, c2s4v2) */
 import { el, btn, svgEl, THEME } from '../../core/dom.js';
 import { fmt, checkNumeric, pickRandom } from '../../core/math.js';
-import { analyzeStaticDiscipline, evalVtc } from '../../core/logic.js';
+import { analyzeStaticDiscipline, evalVtc, evalPhysicalVtc, checkVtcAgainstDiscipline } from '../../core/logic.js';
 import { createFormulaBox, createStatCards, createChallengeGroup } from '../../components/ui.js';
 
 const VTC_VDD = 5.0;
@@ -9,7 +9,14 @@ const VTC_PX = 58;
 const VTC_PY = 20;
 const VTC_PLOT_SIZE = 270;
 
+const VTC_DEVICES = [
+  { id: 'cmos_lec', label: 'CMOS Inverter (c2s4v2)' },
+  { id: 'cmos_sharp', label: 'Sharp CMOS' },
+  { id: 'linear_weak', label: 'Break It: Linear |G| < 1' }
+];
+
 const VTC_PRESETS = [
+  { id: 'init', label: 'Initial (Unsolved)', VOL: 0.1, VIL: 0.8, VIH: 4.2, VOH: 4.6, vin: 2.5 },
   { id: 'std', label: 'Standard 5V CMOS', VOL: 0.5, VIL: 1.5, VIH: 3.5, VOH: 4.5, vin: 1.2 },
   { id: 'lec', label: 'Lecture Example (c2s4v2)', VOL: 0.5, VIL: 1.0, VIH: 3.0, VOH: 3.5, vin: 0.8 },
   { id: 'tight', label: 'Tight Margins', VOL: 0.4, VIL: 0.8, VIH: 4.2, VOH: 4.6, vin: 2.5 },
@@ -49,16 +56,22 @@ function classifyVtcInputLabel(band) {
   return 'FORBIDDEN (V_IL..V_IH)';
 }
 
+function deviceLabel(deviceId) {
+  const found = VTC_DEVICES.find((d) => d.id === deviceId);
+  return found ? found.label : deviceId;
+}
+
 export function initEx1({ markDone }) {
   const root = document.getElementById('ex1-root');
   if (!root) return;
 
   const state = {
-    VOL: 0.5,
-    VIL: 1.5,
-    VIH: 3.5,
-    VOH: 4.5,
-    vin: 1.2
+    deviceId: 'cmos_lec',
+    VOL: 0.1,
+    VIL: 0.8,
+    VIH: 4.2,
+    VOH: 4.6,
+    vin: 2.5
   };
 
   const presetButtons = new Map();
@@ -69,14 +82,29 @@ export function initEx1({ markDone }) {
       const b = btn(
         p.label,
         () => applyPreset(p),
-        { variant: p.variant || undefined, active: p.id === 'std' }
+        { variant: p.variant || undefined, active: p.id === 'init' }
       );
       presetButtons.set(p.id, b);
       return b;
     })
   );
 
-  const controlsPanel = el('div', { className: 'panel' });
+  const deviceSelect = el(
+    'select',
+    { 'aria-label': 'Physical VTC device' },
+    VTC_DEVICES.map((d) => el('option', { value: d.id, textContent: d.label }))
+  );
+  deviceSelect.value = state.deviceId;
+  deviceSelect.addEventListener('change', () => {
+    state.deviceId = deviceSelect.value;
+    render();
+  });
+
+  const controlsPanel = el('div', { className: 'panel' }, [
+    el('div', { className: 'toolbar' }, [
+      el('label', { className: 'inline-label' }, ['Device:', deviceSelect])
+    ])
+  ]);
   const sliderRefs = {};
 
   VTC_SLIDER_DEFS.forEach(({ key, label, min, max, step }) => {
@@ -134,7 +162,7 @@ export function initEx1({ markDone }) {
     render();
   }
 
-  function renderSvg(discipline, probe) {
+  function renderSvg(discipline, physCheck, probe) {
     const { VOL, VIL, VIH, VOH, vin } = state;
     const svg = svgEl('svg', { viewBox: '0 0 380 350', width: '100%', height: '350', class: 'centered-svg' });
 
@@ -275,17 +303,18 @@ export function initEx1({ markDone }) {
       })
     );
 
-    // Sample VTC curve
-    const sampleSet = new Set([0, VTC_VDD, cVOL, cVIL, cVIH, cVOH]);
-    for (let i = 0; i <= 50; i++) sampleSet.add((i / 50) * VTC_VDD);
-    const xs = Array.from(sampleSet).sort((a, b) => a - b);
-    const pts = xs.map((xv) => `${vtcXOf(xv).toFixed(1)},${vtcYOf(evalVtc(xv, { VOL, VIL, VIH, VOH, VDD: VTC_VDD }).vout).toFixed(1)}`).join(' ');
+    // Sample fixed physical VTC curve (never stretched to user threshold sliders)
+    const xs = [];
+    for (let i = 0; i <= 100; i++) xs.push((i / 100) * VTC_VDD);
+    const pts = xs
+      .map((xv) => `${vtcXOf(xv).toFixed(1)},${vtcYOf(evalPhysicalVtc(xv, state.deviceId).vout).toFixed(1)}`)
+      .join(' ');
 
     svg.appendChild(
       svgEl('polyline', {
         points: pts,
         fill: 'none',
-        stroke: discipline.valid ? THEME.green : THEME.red,
+        stroke: discipline.valid && physCheck.passes ? THEME.green : THEME.red,
         'stroke-width': '3'
       })
     );
@@ -336,11 +365,13 @@ export function initEx1({ markDone }) {
   }
 
   function render() {
-    const { VOL, VIL, VIH, VOH, vin } = state;
+    const { deviceId, VOL, VIL, VIH, VOH, vin } = state;
     const discipline = analyzeStaticDiscipline({ VOL, VIL, VIH, VOH });
-    const probe = evalVtc(vin, { VOL, VIL, VIH, VOH, VDD: VTC_VDD });
+    const physCheck = checkVtcAgainstDiscipline(deviceId, { VOL, VIL, VIH, VOH, VDD: VTC_VDD });
+    const boxVtc = evalVtc(vin, { VOL, VIL, VIH, VOH, VDD: VTC_VDD });
+    const probe = evalPhysicalVtc(vin, deviceId);
 
-    renderSvg(discipline, probe);
+    renderSvg(discipline, physCheck, probe);
 
     const outBand = classifyVtcOutputBand(probe.vout, { VOL, VOH });
     stats.update([
@@ -349,8 +380,12 @@ export function initEx1({ markDone }) {
         value: discipline.valid ? 'VALID' : `INVALID (${discipline.errors.length})`
       },
       {
+        label: 'Physical VTC Fit',
+        value: physCheck.passes ? 'PASS' : 'FAIL (Forbidden)'
+      },
+      {
         label: 'Input Band (V_in)',
-        value: classifyVtcInputLabel(probe.band)
+        value: classifyVtcInputLabel(boxVtc.band)
       },
       {
         label: 'Output Band (V_out)',
@@ -361,15 +396,20 @@ export function initEx1({ markDone }) {
     if (!discipline.valid) {
       diagBox.className = 'feedback show err';
       diagBox.textContent = discipline.errors.join(' ');
+    } else if (!physCheck.passes) {
+      diagBox.className = 'feedback show err';
+      diagBox.textContent = physCheck.violations.join(' ');
     } else {
       diagBox.className = 'feedback';
       diagBox.textContent = '';
     }
 
-    const gainStr = Number.isFinite(probe.midGain) ? fmt(probe.midGain, 3) : '-\\infty';
+    const gainStr = Number.isFinite(boxVtc.midGain) ? fmt(boxVtc.midGain, 3) : '-\\infty';
+    const physStatus = physCheck.passes ? '\\text{PASS}' : '\\text{FAIL}';
     formulaBox.update([
       `High noise margin: $N_{MH} = V_{OH} - V_{IH} = ${fmt(VOH, 2)} - ${fmt(VIH, 2)} = ${fmt(discipline.NMH, 2)}\\text{ V}$ | Low noise margin: $N_{ML} = V_{IL} - V_{OL} = ${fmt(VIL, 2)} - ${fmt(VOL, 2)} = ${fmt(discipline.NML, 2)}\\text{ V}$`,
-      `Forbidden width: $V_{IH} - V_{IL} = ${fmt(VIH, 2)} - ${fmt(VIL, 2)} = ${fmt(discipline.forbiddenWidth, 2)}\\text{ V}$ | Transition gain: $G = -\\frac{V_{OH} - V_{OL}}{V_{IH} - V_{IL}} = -\\frac{${fmt(VOH - VOL, 2)}}{${fmt(VIH - VIL, 2)}} = ${gainStr}$`,
+      `Forbidden width: $V_{IH} - V_{IL} = ${fmt(VIH, 2)} - ${fmt(VIL, 2)} = ${fmt(discipline.forbiddenWidth, 2)}\\text{ V}$ | Threshold box gain: $G = -\\frac{V_{OH} - V_{OL}}{V_{IH} - V_{IL}} = -\\frac{${fmt(VOH - VOL, 2)}}{${fmt(VIH - VIL, 2)}} = ${gainStr}$`,
+      `Physical device (${deviceLabel(deviceId)}): $V_{\\text{out}}(V_{IL}) = ${fmt(physCheck.voutAtVil, 2)}\\text{ V}$, $V_{\\text{out}}(V_{IH}) = ${fmt(physCheck.voutAtVih, 2)}\\text{ V}$, $G_{\\text{phys,mid}} = ${fmt(physCheck.midGain, 2)}$ $\\implies$ $${physStatus}$`,
       `Operating point probe: $V_{\\text{in}} = ${fmt(vin, 2)}\\text{ V} \\implies V_{\\text{out}} = ${fmt(probe.vout, 2)}\\text{ V}$`
     ]);
   }
@@ -395,11 +435,18 @@ export function initEx1({ markDone }) {
     challenges.setItems([
       {
         key: 'tune',
-        prompt: '1) Threshold Design: Tune the sliders above to build a valid static discipline with noise immunity min(N_MH, N_ML) >= 1.0 V, transition gain magnitude |G| >= 2.0, and V_OL >= 0.2 V.',
+        prompt: '1) Threshold Design: Tune the sliders above so the active physical device VTC fits inside valid green boxes (no forbidden crossings) with noise immunity min(N_MH, N_ML) >= 1.0 V, transition gain magnitude |G| >= 2.0, and V_OL >= 0.2 V.',
         buttonText: 'Verify VTC Thresholds',
         check: () => {
           const d = analyzeStaticDiscipline(state);
           if (!d.valid) return { ok: false, msg: `Invalid static discipline: ${d.errors.join(' ')}` };
+          const phys = checkVtcAgainstDiscipline(state.deviceId, { ...state, VDD: VTC_VDD });
+          if (!phys.passes) {
+            return {
+              ok: false,
+              msg: `Physical device (${deviceLabel(state.deviceId)}) violates thresholds: ${phys.violations.join(' ')}`
+            };
+          }
           const { midGain } = evalVtc(state.vin, { ...state, VDD: VTC_VDD });
           const immunity = Math.min(d.NMH, d.NML);
           if (state.VOL < 0.2 - 1e-6) {
@@ -411,7 +458,10 @@ export function initEx1({ markDone }) {
           if (Math.abs(midGain) < 2.0 - 1e-6) {
             return { ok: false, msg: `Gain magnitude |G| = ${fmt(Math.abs(midGain), 2)} < 2.00.` };
           }
-          return { ok: true, msg: `Valid! N_MH = ${fmt(d.NMH, 2)} V, N_ML = ${fmt(d.NML, 2)} V, |G| = ${fmt(Math.abs(midGain), 2)}.` };
+          return {
+            ok: true,
+            msg: `Valid on ${deviceLabel(state.deviceId)}! N_MH = ${fmt(d.NMH, 2)} V, N_ML = ${fmt(d.NML, 2)} V, |G| = ${fmt(Math.abs(midGain), 2)}.`
+          };
         }
       },
       {

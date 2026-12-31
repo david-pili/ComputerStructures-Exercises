@@ -23,10 +23,10 @@
   <main class="main-content">
     <section class="intro-banner">
       <p>
-        This standalone interactive lab supplements <strong>L07: Performance Measures</strong> (<code>c7s1v1</code>–<code>c7s1v4</code>).
+        This standalone interactive lab supplements <strong>L07: Performance Measures</strong> (<code>c7s1v1</code>–<code>c7s1v6</code>).
         Draw valid pipelining contours by placing registers along circuit edges, compare latency vs. throughput with
-        configurable register overhead $t_{\text{reg}}$, trigger broken unequal-branch pipelines, and step inputs
-        cycle by cycle. Your progress is saved locally in your browser.
+        configurable register overhead $t_{\text{reg}}$, and explore synchronous handshakes, 4-phase self-timed
+        protocols, fork-join synchronization, and data-dependent timing tradeoffs. Your progress is saved locally in your browser.
       </p>
     </section>
 
@@ -61,6 +61,40 @@
           </ul>
         </details>
         <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c7s1v5 – c7s1v6</span>
+        <h2>2. Synchronous Handshakes, Self-Timed Protocols &amp; Control Tradeoffs</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="Handshakes &amp; Self-Timed">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c7s1v5 – c7s1v6</span>
+            <h3>Exercise 2: Synchronous &amp; Self-Timed Handshake Lab</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">Pending</span>
+        </div>
+        <p class="exercise-desc">
+          Compare synchronous <code>HERE-IS-X</code> / <code>GOT-X</code> handshakes, clock-free 4-phase transition
+          signaling, and yellow fork-join synchronization across variable downstream delays, then evaluate average-case
+          vs. worst-case timing tradeoffs.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Synchronous 2-signal handshake:</strong> Upstream asserts <code>HERE-IS-X</code> if new data will be ready at the next rising <code>CLK</code> edge; downstream asserts <code>GOT-X</code> if it will consume data at that rising edge. Transfer occurs when <strong>both</strong> <code>HERE-IS-X = 1</code> and <code>GOT-X = 1</code> on the same rising <code>CLK</code> edge, allowing stages to stall locally while keeping global clocking.</li>
+            <li><strong>4-phase asynchronous self-timed handshake:</strong> Clock-free transition signaling between upstream and downstream: <strong>Phase 1</strong> asserts <code>HERE-IS-X</code>$\uparrow$ (only when <code>GOT-X = 0</code>); <strong>Phase 2</strong> downstream consumes data after $d_B$ and asserts <code>GOT-X</code>$\uparrow$ ($t_{\text{xfer}} = 1 + d_B$); <strong>Phase 3</strong> upstream sees <code>GOT-X = 1</code> and drops <code>HERE-IS-X</code>$\downarrow$; <strong>Phase 4</strong> downstream drops <code>GOT-X</code>$\downarrow$ after seeing <code>HERE-IS-X = 0</code>. Upstream must wait for <code>GOT-X = 0</code> before starting the next handshake (cycle $= d_B + 2$).</li>
+            <li><strong>Fork-Join synchronization:</strong> When upstream $A$ feeds parallel consumers $B$ and $C$, a join combiner (yellow box) waits until <strong>both</strong> <code>B_GOT-X = 1</code> and <code>C_GOT-X = 1</code> before asserting <code>JOIN_GOT-X</code>$\uparrow$ to $A$ ($t_{\text{xfer}} = 1 + \max(d_B, d_C) + 1$), and waits until <strong>both</strong> return to $0$ before deasserting <code>JOIN_GOT-X</code>$\downarrow$.</li>
+            <li><strong>Data-dependent average vs. worst-case timing:</strong> A fixed-clock synchronous pipeline runs at worst-case period $T_{\text{worst}} = t_{\text{slow}}$. If a stage finishes in $t_{\text{fast}}$ with probability $p_{\text{fast}}$ and $t_{\text{slow}}$ with probability $1 - p_{\text{fast}}$, self-timed execution achieves average time $L_{\text{avg}} = p_{\text{fast}}\cdot t_{\text{fast}} + (1 - p_{\text{fast}})\cdot t_{\text{slow}}$ and speedup $T_{\text{worst}} / L_{\text{avg}}$.</li>
+            <li><strong>Control structure tradeoffs:</strong> Varying a global clock dynamically requires overly complex timing generators, and proving large-scale fully asynchronous systems reliable is very hard. Modern architectures therefore use synchronous clocks (with local handshakes or $K$-pipelining) globally, reserving self-timed logic for special data-dependent units such as integer division.</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
       </article>
     </section>
   </main>

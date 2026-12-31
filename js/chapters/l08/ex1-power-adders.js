@@ -466,7 +466,7 @@ export function initEx1({ markDone }) {
     const xOf = (a) => ADDER_PX + (Math.max(0, Math.min(ADDER_XMAX, a)) / ADDER_XMAX) * ADDER_W;
     const yOf = (t) => ADDER_PY + ADDER_H - (Math.max(0, Math.min(ADDER_YMAX, t)) / ADDER_YMAX) * ADDER_H;
 
-    const svg = svgEl('svg', { viewBox: '0 0 460 270', width: '100%', height: '270', class: 'centered-svg' });
+    const svg = svgEl('svg', { viewBox: '0 0 475 270', width: '100%', height: '270', class: 'centered-svg' });
 
     svg.appendChild(
       svgEl('rect', {
@@ -556,9 +556,16 @@ export function initEx1({ markDone }) {
         })
       );
 
-      const dx = cx > ADDER_PX + ADDER_W - 60 ? -10 : 10;
+      const dx = cx > ADDER_PX + ADDER_W - 125 ? -10 : 10;
       const anchor = dx < 0 ? 'end' : 'start';
-      const dy = idx === 2 ? 14 : -9;
+      let dy = -9;
+      if (arch.type === 'carry-lookahead') {
+        dy = -8;
+      } else if (arch.type === 'carry-select') {
+        dy = -20;
+      } else if (cy >= 90) {
+        dy = -34;
+      }
       g.appendChild(
         svgEl(
           'text',

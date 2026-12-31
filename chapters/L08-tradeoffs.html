@@ -25,8 +25,8 @@
       <p>
         This standalone interactive lab supplements the 5 videos in <strong>L08: Design Tradeoffs</strong>
         (<code>c8s1v1</code>–<code>c8s1v5</code>). Explore dynamic power scaling ($P = \alpha C V_{DD}^2 f$),
-        trigger voltage-scaling power blowups, and compare Ripple-Carry, Carry-Select, and Carry-Lookahead
-        adder delay-vs-area tradeoffs. Your progress is saved locally in your browser.
+        compare Ripple-Carry, Carry-Select, and Carry-Lookahead adder delay-vs-area tradeoffs, and inspect
+        two's-complement array and carry-save multiplier architectures. Your progress is saved locally in your browser.
       </p>
     </section>
 
@@ -62,6 +62,39 @@
           </ul>
         </details>
         <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c8s1v4 – c8s1v5</span>
+        <h2>2. Binary Array &amp; Carry-Save Multipliers</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="Binary &amp; Carry-Save Multipliers">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c8s1v4 – c8s1v5</span>
+            <h3>Exercise 2: Partial-Product Array &amp; Carry-Save Multiplier Tradeoffs</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">Pending</span>
+        </div>
+        <p class="exercise-desc">
+          Inspect a $4 \times 4$ binary array multiplier in both Unsigned and Two's-Complement mode to see which
+          AND gates flip to NANDs and where the folded $+1$ constants appear, then compare Combinational Array,
+          Pipelined Carry-Save, and Sequential Carry-Save multipliers across bit widths $N \in \{4, 8, 16, 32\}$.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Combinational $N \times N$ array multiplier (<code>c8s1v4</code>):</strong> Forms $N$ shifted partial products with $N^2$ 2-input AND gates (no carries during partial-product generation) and sums them with half/full adders into a $2N$-bit product: clock/latency $L = 2N = \Theta(N)$, throughput $T = 1/(2N) = \Theta(1/N)$, and area $A = N^2 = \Theta(N^2)$.</li>
+            <li><strong>Two's-complement sign-extension trick (<code>c8s1v4</code>):</strong> Instead of sign-extending every row and subtracting the last row, complement the MSB of each of the first $N - 1$ rows ($N - 1$ NANDs) and complement the lower $N - 1$ bits of the final row ($N - 1$ NANDs, keeping $a_{N-1}b_{N-1}$ as an AND gate), giving $2N - 2$ NAND gates total (6 NANDs and 10 ANDs for $4 \times 4$) plus two $+1$ constants at bit columns $N$ and $2N - 1$ (columns $4$ and $7$ for $4 \times 4$). Asymptotic latency, throughput, and area stay unchanged.</li>
+            <li><strong>Pipelined carry-save multiplier (<code>c8s1v5</code>):</strong> Routing carries diagonally down-and-left and placing horizontal pipeline cuts every 2 module delays ($K = 2N$ stages, $T_{\text{clk}} = 2$) eliminates the $\Theta(N)$ row ripple-carry bottleneck: throughput jumps to $T = 1/2 = \Theta(1)$ ($N\times$ combinational array throughput), total latency is $L = 2N \cdot 2 = 4N = \Theta(N)$, and area is $A \approx 1.5N^2 = \Theta(N^2)$.</li>
+            <li><strong>Sequential carry-save multiplier (<code>c8s1v5</code>):</strong> Reuses a single $N$-bit carry-save adder and right-shifting $P$ (sum + saved carries) and $B$ registers over $2N$ steps ($N$ partial-product additions + $N$ carry-flush steps) with $T_{\text{clk}} = 1$ FA delay: latency $L = 2N = \Theta(N)$, throughput $T = 1/(2N) = \Theta(1/N)$, and hardware area $A = N = \Theta(N)$ ($N\times$ smaller than the combinational array).</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
       </article>
     </section>
   </main>

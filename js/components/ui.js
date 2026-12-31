@@ -72,7 +72,7 @@ export function createDataTable({ headers, rows }) {
     );
   });
   tbl.append(tbody);
-  return tbl;
+  return el('div', { className: 'table-wrap' }, [tbl]);
 }
 
 export function createBitBank({ width, value, msbNegative = false, nibbleGroup = false, onToggle }) {

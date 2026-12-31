@@ -1,7 +1,7 @@
 /* Exercise 2: Signal Restoration Chain (c2s1v2 & c2s3v1) */
 import { el, svgEl, THEME } from '../../core/dom.js';
 import { fmt, checkNumeric, pickRandom } from '../../core/math.js';
-import { simulateRestorationChain, analyzeStaticDiscipline } from '../../core/logic.js';
+import { simulateRestorationChain, simulateAnalogChain, analyzeStaticDiscipline } from '../../core/logic.js';
 import {
   createFormulaBox,
   createStatCards,
@@ -21,8 +21,6 @@ const RESTORATION_CHALLENGES = [
   { VOL: 0.6, VIL: 1.5, VIH: 3.3, VOH: 4.8, stages: 4, dv: 0.35 }
 ];
 
-const ex2Clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
 function chainBandOf(v) {
   if (v <= EX2_VTC_SPEC.VIL) return 'L';
   if (v >= EX2_VTC_SPEC.VIH) return 'H';
@@ -33,42 +31,6 @@ function chainBandLabel(band) {
   if (band === 'L') return 'Digital 0';
   if (band === 'H') return 'Digital 1';
   return 'FORBIDDEN';
-}
-
-function simulateAnalogChain({ vin0, stages, noiseSequence }) {
-  const list = [];
-  const forbiddenStages = [];
-  let vin = vin0;
-  for (let i = 0; i < stages; i++) {
-    const vinBand = chainBandOf(vin);
-    const vout = ex2Clamp(vin, 0, EX2_VTC_SPEC.VDD);
-    const noise = Number.isFinite(noiseSequence[i]) ? noiseSequence[i] : 0;
-    const vAfterNoise = ex2Clamp(vout + noise, 0, EX2_VTC_SPEC.VDD);
-    const afterNoiseBand = chainBandOf(vAfterNoise);
-    const inForbidden = vinBand === 'FORBIDDEN' || afterNoiseBand === 'FORBIDDEN';
-    if (inForbidden) forbiddenStages.push(i + 1);
-    list.push({
-      stage: i + 1,
-      vin,
-      vinBand,
-      vout,
-      voutBand: chainBandOf(vout),
-      noise,
-      vAfterNoise,
-      afterNoiseBand,
-      inForbidden
-    });
-    vin = vAfterNoise;
-  }
-  const finalVoltage = list.length > 0 ? list[list.length - 1].vAfterNoise : ex2Clamp(vin0, 0, EX2_VTC_SPEC.VDD);
-  const finalBand = chainBandOf(finalVoltage);
-  return {
-    stages: list,
-    finalVoltage,
-    finalBand,
-    stayedValid: chainBandOf(vin0) !== 'FORBIDDEN' && forbiddenStages.length === 0,
-    forbiddenStages
-  };
 }
 
 export function initEx2({ markDone }) {
@@ -230,7 +192,7 @@ export function initEx2({ markDone }) {
   function runSim() {
     const noiseSequence = buildNoiseSeq();
     if (state.mode === 'analog') {
-      return simulateAnalogChain({ vin0: state.vin0, stages: state.stages, noiseSequence });
+      return simulateAnalogChain({ vin0: state.vin0, stages: state.stages, noiseSequence, vtc: EX2_VTC_SPEC });
     }
     return simulateRestorationChain({ vin0: state.vin0, stages: state.stages, noiseSequence, vtc: EX2_VTC_SPEC });
   }

@@ -1,7 +1,12 @@
 /* Exercise 1: Pipeline Contour & Throughput Explorer (c7s1v1 - c7s1v4) */
 import { el, btn, svgEl, setFeedback, THEME } from '../../core/dom.js';
 import { fmt, checkNumeric, pickRandom } from '../../core/math.js';
-import { computePipelineMetrics, validatePipelineContours } from '../../core/timing.js';
+import {
+  computePipelineMetrics,
+  validatePipelineContours,
+  computeUnpipelinedDelay,
+  computeStageBreakdown
+} from '../../core/timing.js';
 import {
   createFormulaBox,
   createStatCards,
@@ -166,92 +171,6 @@ function getEdgeEndpoints(nodeMap, edge) {
   const x2 = dst.kind === 'io' ? dst.x - dst.r : dst.x - dst.w / 2;
   const y2 = dst.y + (edge.dyTo || 0);
   return { x1, y1, x2, y2, mx: (x1 + x2) / 2, my: (y1 + y2) / 2 };
-}
-
-function computeUnpipelinedDelay(dag) {
-  const nodeMap = new Map(dag.nodes.map((n) => [n.id, n]));
-  const inEdges = new Map(dag.nodes.map((n) => [n.id, []]));
-  dag.edges.forEach((e) => inEdges.get(e.to).push(e.from));
-  const memo = new Map();
-
-  function maxTo(id) {
-    if (memo.has(id)) return memo.get(id);
-    const preds = inEdges.get(id) || [];
-    const bestPred = preds.length ? Math.max(...preds.map((p) => maxTo(p))) : 0;
-    const val = (nodeMap.get(id)?.delay || 0) + bestPred;
-    memo.set(id, val);
-    return val;
-  }
-
-  return Math.max(...dag.outputs.map((o) => maxTo(o)));
-}
-
-function computeStageBreakdown(dag, regSet, kStages) {
-  const nodeMap = new Map(dag.nodes.map((n) => [n.id, n]));
-  const inEdges = new Map(dag.nodes.map((n) => [n.id, []]));
-  dag.edges.forEach((e) => inEdges.get(e.to).push(e));
-
-  const regsBefore = new Map();
-  function getRegsBefore(id) {
-    if (regsBefore.has(id)) return regsBefore.get(id);
-    const preds = inEdges.get(id) || [];
-    if (preds.length === 0) {
-      regsBefore.set(id, 0);
-      return 0;
-    }
-    const val = getRegsBefore(preds[0].from) + (regSet.has(edgeKey(preds[0])) ? 1 : 0);
-    regsBefore.set(id, val);
-    return val;
-  }
-  dag.nodes.forEach((n) => getRegsBefore(n.id));
-
-  const combNodes = dag.nodes.filter((n) => n.kind === 'comb');
-  const nodeStage = new Map();
-  let maxNodeStage = 0;
-  combNodes.forEach((n) => {
-    const s = regsBefore.get(n.id) + 1;
-    nodeStage.set(n.id, s);
-    if (s > maxNodeStage) maxNodeStage = s;
-  });
-
-  const numStages = kStages === 0 ? 1 : Math.max(kStages, maxNodeStage);
-  const stageNodes = Array.from({ length: numStages }, () => []);
-  combNodes.forEach((n) => {
-    stageNodes[nodeStage.get(n.id) - 1].push(n);
-  });
-
-  const arrDelay = new Map();
-  function getStageArr(id, s) {
-    if (arrDelay.has(id)) return arrDelay.get(id);
-    const preds = (inEdges.get(id) || []).filter((e) => {
-      if (regSet.has(edgeKey(e))) return false;
-      const pNode = nodeMap.get(e.from);
-      return pNode && pNode.kind === 'comb' && nodeStage.get(e.from) === s;
-    });
-    const prev = preds.length ? Math.max(...preds.map((e) => getStageArr(e.from, s))) : 0;
-    const total = (nodeMap.get(id)?.delay || 0) + prev;
-    arrDelay.set(id, total);
-    return total;
-  }
-
-  const stageDelays = stageNodes.map((nodesInStage, idx) => {
-    if (nodesInStage.length === 0) return 0;
-    const s = idx + 1;
-    return Math.max(...nodesInStage.map((n) => getStageArr(n.id, s)));
-  });
-
-  const outputSet = new Set(dag.outputs);
-  const unregisteredOutputs = dag.edges
-    .filter((e) => outputSet.has(e.to) && !regSet.has(edgeKey(e)))
-    .map((e) => edgeKey(e));
-
-  return {
-    nodeStage,
-    regsBefore,
-    stageNodes,
-    stageDelays,
-    unregisteredOutputs
-  };
 }
 
 export function initEx1({ markDone }) {

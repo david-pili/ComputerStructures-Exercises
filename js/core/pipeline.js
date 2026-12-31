@@ -69,6 +69,11 @@ export function parsePipeInstr(line) {
         : BRANCH_OPS.has(op) || isJump;
     const isNop = line.isNop !== undefined ? Boolean(line.isNop) : op === 'NOP';
     const branchTaken = Boolean(line.branchTaken);
+    const faultStage = line.faultStage ? String(line.faultStage).trim().toUpperCase() : null;
+    const irqCycle =
+      line.irqCycle !== undefined && line.irqCycle !== null && Number.isInteger(Number(line.irqCycle))
+        ? Number(line.irqCycle)
+        : null;
 
     let reads;
     if (Array.isArray(line.reads)) {
@@ -116,7 +121,9 @@ export function parsePipeInstr(line) {
       isBranch,
       isJump,
       isNop,
-      branchTaken
+      branchTaken,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -129,6 +136,10 @@ export function parsePipeInstr(line) {
   if (/\btaken\b/i.test(commentText) && !/\bnot\s+taken\b/i.test(commentText)) {
     branchTaken = true;
   }
+  const faultMatch = commentText.match(/\bfault\s*:\s*(IF|RF|ALU|MEM)\b/i);
+  const faultStage = faultMatch ? faultMatch[1].toUpperCase() : null;
+  const irqMatch = commentText.match(/\birq\s*:\s*C(\d+)\b/i);
+  const irqCycle = irqMatch ? Number(irqMatch[1]) : null;
 
   let body = raw.replace(/(?:\/\/|;).*$/, '').trim();
   if (!body || body.startsWith('|')) return null;
@@ -160,7 +171,7 @@ export function parsePipeInstr(line) {
     args = parts.slice(1);
   }
 
-  if (op === 'NOP' || op === 'HALT') {
+  if (op === 'NOP' || op === 'HALT' || op === 'ILLOP') {
     return {
       asm: body,
       op,
@@ -173,8 +184,10 @@ export function parsePipeInstr(line) {
       isStore: false,
       isBranch: false,
       isJump: false,
-      isNop: true,
-      branchTaken: false
+      isNop: op === 'NOP' || op === 'HALT',
+      branchTaken: false,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -194,7 +207,9 @@ export function parsePipeInstr(line) {
       isBranch: false,
       isJump: false,
       isNop: false,
-      branchTaken: false
+      branchTaken: false,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -214,7 +229,9 @@ export function parsePipeInstr(line) {
       isBranch: false,
       isJump: false,
       isNop: false,
-      branchTaken: false
+      branchTaken: false,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -235,7 +252,9 @@ export function parsePipeInstr(line) {
       isBranch: false,
       isJump: false,
       isNop: false,
-      branchTaken: false
+      branchTaken: false,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -254,7 +273,9 @@ export function parsePipeInstr(line) {
       isBranch: true,
       isJump: op === 'CALL',
       isNop: false,
-      branchTaken
+      branchTaken,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -274,7 +295,9 @@ export function parsePipeInstr(line) {
       isBranch: true,
       isJump: false,
       isNop: false,
-      branchTaken
+      branchTaken,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -294,7 +317,9 @@ export function parsePipeInstr(line) {
       isBranch: true,
       isJump: true,
       isNop: false,
-      branchTaken
+      branchTaken,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -314,7 +339,9 @@ export function parsePipeInstr(line) {
       isBranch: false,
       isJump: false,
       isNop: false,
-      branchTaken: false
+      branchTaken: false,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -334,7 +361,9 @@ export function parsePipeInstr(line) {
       isBranch: false,
       isJump: false,
       isNop: false,
-      branchTaken: false
+      branchTaken: false,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -353,7 +382,9 @@ export function parsePipeInstr(line) {
       isBranch: false,
       isJump: false,
       isNop: false,
-      branchTaken: false
+      branchTaken: false,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -373,7 +404,9 @@ export function parsePipeInstr(line) {
       isBranch: false,
       isJump: false,
       isNop: false,
-      branchTaken: false
+      branchTaken: false,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -394,7 +427,9 @@ export function parsePipeInstr(line) {
       isBranch: false,
       isJump: false,
       isNop: false,
-      branchTaken: false
+      branchTaken: false,
+      faultStage,
+      irqCycle
     };
   }
 
@@ -407,15 +442,40 @@ export function parsePipeInstr(line) {
  */
 export function analyzePipelineHazards(
   program,
-  { bypass = true, branchTakenPenalty = 1, loadUseStall = true } = {}
+  {
+    bypass = true,
+    branchTakenPenalty = 1,
+    branchPolicy = 'speculate',
+    loadUseStall = true,
+    irqCycles = []
+  } = {}
 ) {
   const rawList = Array.isArray(program)
     ? program
     : String(program || '').split(/\r?\n/);
 
+  const irqCyclesSet = new Set(
+    (Array.isArray(irqCycles) ? irqCycles : [])
+      .map((c) => Math.trunc(Number(c)))
+      .filter((c) => Number.isInteger(c) && c >= 1)
+  );
+
+  rawList.forEach((item) => {
+    if (typeof item === 'string') {
+      const m = item.match(/(?:\/\/|;).*\birq\s*:\s*C(\d+)\b/i);
+      if (m) irqCyclesSet.add(Number(m[1]));
+    }
+  });
+
   const instructions = rawList
     .map((item) => parsePipeInstr(item))
     .filter((item) => item !== null);
+
+  instructions.forEach((instr) => {
+    if (Number.isInteger(instr.irqCycle) && instr.irqCycle >= 1) {
+      irqCyclesSet.add(instr.irqCycle);
+    }
+  });
 
   if (instructions.length === 0) {
     return {
@@ -424,12 +484,24 @@ export function analyzePipelineHazards(
       executedCount: 0,
       stallCycles: 0,
       flushCycles: 0,
+      corruptCycles: 0,
       cpi: 0,
-      hazards: []
+      hazards: [],
+      exceptions: []
     };
   }
 
-  const penalty = Math.max(0, Math.trunc(Number(branchTakenPenalty) || 0));
+  const effBranchPolicy = ['speculate', 'always-stall', 'delay-slot'].includes(String(branchPolicy))
+    ? String(branchPolicy)
+    : 'speculate';
+
+  const penalty =
+    effBranchPolicy === 'delay-slot'
+      ? 0
+      : effBranchPolicy === 'always-stall'
+        ? 1
+        : Math.max(0, Math.trunc(Number(branchTakenPenalty) || 0));
+
   const rows = [];
   const instrToRowIdx = new Map();
 
@@ -442,17 +514,21 @@ export function analyzePipelineHazards(
   const stages = { IF: null, RF: null, ALU: null, MEM: null, WB: null };
   let nextInstrIdx = 0;
   let flushPending = 0;
+  let haltedByTrap = false;
+  let pendingHandler = null;
   let cycle = 0;
   let stallCycles = 0;
   let flushCycles = 0;
+  let corruptCycles = 0;
   const hazards = [];
+  const exceptions = [];
 
-  const maxCycles = instructions.length * 6 + penalty * instructions.length + 20;
+  const maxCycles = instructions.length * 6 + penalty * instructions.length + 25;
 
   while (cycle < maxCycles) {
-    const hasMoreReal = nextInstrIdx < instructions.length;
+    const hasMoreReal = !haltedByTrap && nextInstrIdx < instructions.length;
     const anyInFlight = Boolean(stages.IF || stages.RF || stages.ALU || stages.MEM || stages.WB);
-    if (!hasMoreReal && !anyInFlight && flushPending === 0) {
+    if (!hasMoreReal && !anyInFlight && flushPending === 0 && !pendingHandler) {
       break;
     }
 
@@ -462,14 +538,31 @@ export function analyzePipelineHazards(
     let ifJustEntered = false;
     if (!stages.IF) {
       const rfBranchPending =
+        !haltedByTrap &&
         stages.RF &&
         !stages.RF.isFlush &&
+        !stages.RF.isMagicBne &&
+        !stages.RF.isHandler &&
         stages.RF.instr.isBranch &&
-        stages.RF.instr.branchTaken &&
         penalty > 0 &&
-        !stages.RF.flushSpawned;
+        !stages.RF.flushSpawned &&
+        (effBranchPolicy === 'always-stall' || stages.RF.instr.branchTaken);
 
-      if (rfBranchPending) {
+      if (pendingHandler) {
+        const h = pendingHandler;
+        pendingHandler = null;
+        const hRowIdx = addRow(h.label, h.sublabel, false);
+        stages.IF = {
+          rowIdx: hRowIdx,
+          instrIdx: null,
+          instr: { asm: h.label, reads: [], writes: null, isLoad: false, isStore: false, isBranch: false, isNop: false },
+          isFlush: false,
+          isMagicBne: false,
+          isHandler: true,
+          flushSpawned: false
+        };
+        ifJustEntered = true;
+      } else if (rfBranchPending) {
         stages.RF.flushSpawned = true;
         if (penalty > 1) flushPending += penalty - 1;
         const fRowIdx = addRow('[squashed]', 'PC+4', true);
@@ -477,20 +570,24 @@ export function analyzePipelineHazards(
           rowIdx: fRowIdx,
           instrIdx: null,
           isFlush: true,
+          isMagicBne: false,
+          isHandler: false,
           branchSourceIdx: stages.RF.instrIdx
         };
         ifJustEntered = true;
-      } else if (flushPending > 0) {
+      } else if (flushPending > 0 && !haltedByTrap) {
         flushPending--;
         const fRowIdx = addRow('[squashed]', 'wrong-path', true);
         stages.IF = {
           rowIdx: fRowIdx,
           instrIdx: null,
           isFlush: true,
+          isMagicBne: false,
+          isHandler: false,
           branchSourceIdx: null
         };
         ifJustEntered = true;
-      } else if (nextInstrIdx < instructions.length) {
+      } else if (!haltedByTrap && nextInstrIdx < instructions.length) {
         const iIdx = nextInstrIdx++;
         const instr = instructions[iIdx];
         const rIdx = addRow(instr.asm, `I${iIdx + 1}`, false);
@@ -500,6 +597,8 @@ export function analyzePipelineHazards(
           instrIdx: iIdx,
           instr,
           isFlush: false,
+          isMagicBne: false,
+          isHandler: false,
           flushSpawned: false
         };
         ifJustEntered = true;
@@ -509,7 +608,8 @@ export function analyzePipelineHazards(
     // Evaluate RF hazards
     let rfStalled = false;
     const rfBypassNotes = [];
-    if (stages.RF && !stages.RF.isFlush) {
+    const rfCorruptNotes = [];
+    if (stages.RF && !stages.RF.isFlush && !stages.RF.isMagicBne && !stages.RF.isHandler) {
       const consumer = stages.RF;
       const producers = [
         { stageName: 'ALU', entry: stages.ALU },
@@ -520,7 +620,7 @@ export function analyzePipelineHazards(
       consumer.instr.reads.forEach((reg) => {
         for (let p = 0; p < producers.length; p++) {
           const { stageName, entry } = producers[p];
-          if (!entry || entry.isFlush || entry.instr.writes === null) continue;
+          if (!entry || entry.isFlush || entry.isMagicBne || entry.isHandler || entry.instr.writes === null) continue;
           if (entry.instr.writes !== reg) continue;
 
           if (!bypass) {
@@ -534,17 +634,30 @@ export function analyzePipelineHazards(
               resolvedBy: 'STALL',
               cycle
             });
-          } else if (stageName === 'ALU' && entry.instr.isLoad && loadUseStall) {
-            rfStalled = true;
-            hazards.push({
-              type: 'LOAD_USE',
-              consumerIndex: consumer.instrIdx,
-              producerIndex: entry.instrIdx,
-              reg,
-              producerStage: 'ALU',
-              resolvedBy: 'STALL',
-              cycle
-            });
+          } else if ((stageName === 'ALU' || stageName === 'MEM') && entry.instr.isLoad) {
+            if (loadUseStall) {
+              rfStalled = true;
+              hazards.push({
+                type: 'LOAD_USE',
+                consumerIndex: consumer.instrIdx,
+                producerIndex: entry.instrIdx,
+                reg,
+                producerStage: stageName,
+                resolvedBy: 'STALL',
+                cycle
+              });
+            } else {
+              rfCorruptNotes.push({ reg, from: stageName });
+              hazards.push({
+                type: 'LOAD_USE_HAZARD_CORRUPT',
+                consumerIndex: consumer.instrIdx,
+                producerIndex: entry.instrIdx,
+                reg,
+                producerStage: stageName,
+                resolvedBy: 'STALE_LOAD_DATA',
+                cycle
+              });
+            }
           } else {
             const bypassKind = `BYPASS_${stageName}`;
             rfBypassNotes.push({ reg, from: stageName });
@@ -562,7 +675,13 @@ export function analyzePipelineHazards(
         }
       });
 
-      if (!rfStalled && consumer.instr.isBranch && consumer.instr.branchTaken && penalty > 0) {
+      const branchCausesFlush =
+        !rfStalled &&
+        consumer.instr.isBranch &&
+        penalty > 0 &&
+        (effBranchPolicy === 'always-stall' || consumer.instr.branchTaken);
+
+      if (branchCausesFlush) {
         hazards.push({
           type: 'CONTROL',
           consumerIndex: consumer.instrIdx,
@@ -571,44 +690,210 @@ export function analyzePipelineHazards(
           producerStage: 'RF',
           resolvedBy: 'FLUSH',
           flushCycles: penalty,
+          branchPolicy: effBranchPolicy,
           cycle
         });
       }
     }
 
+    // Evaluate exceptions/interrupts in downstream-wins order: MEM > ALU > RF > IF
+    const STAGE_CHECK_ORDER = ['MEM', 'ALU', 'RF', 'IF'];
+    const matchingFaults = [];
+    for (const sName of STAGE_CHECK_ORDER) {
+      const entry = stages[sName];
+      if (!entry || entry.isFlush || entry.isMagicBne || entry.isHandler) continue;
+      const isStageFault = entry.instr.faultStage === sName;
+      const isIrq = sName === 'IF' && irqCyclesSet.has(cycle);
+      if (isStageFault || isIrq) {
+        matchingFaults.push({ stage: sName, entry, isIrq: isIrq && !isStageFault });
+      }
+    }
+
+    let winner = null;
+    if (matchingFaults.length > 0) {
+      winner = matchingFaults[0];
+      const overridden = matchingFaults.slice(1).map((f) => ({
+        stage: f.stage,
+        instrIndex: f.entry.instrIdx,
+        kind: f.isIrq ? 'IRQ' : 'FAULT'
+      }));
+      const winPos = ['IF', 'RF', 'ALU', 'MEM'].indexOf(winner.stage);
+      ['IF', 'RF', 'ALU', 'MEM'].forEach((sName, idx) => {
+        if (idx < winPos && stages[sName] && stages[sName].isMagicBne) {
+          overridden.push({
+            stage: sName,
+            instrIndex: stages[sName].instrIdx,
+            kind: 'PRIOR_TRAP_BNE'
+          });
+        }
+      });
+
+      exceptions.push({
+        cycle,
+        stage: winner.stage,
+        instrIndex: winner.entry.instrIdx,
+        kind: winner.isIrq ? 'IRQ' : 'FAULT',
+        overridden,
+        magicBne: true,
+        xpWrite: true
+      });
+      hazards.push({
+        type: winner.isIrq ? 'INTERRUPT' : 'EXCEPTION',
+        consumerIndex: winner.entry.instrIdx,
+        producerIndex: winner.entry.instrIdx,
+        stage: winner.stage,
+        resolvedBy: 'TRAP_BNE_FLUSH',
+        overridden,
+        cycle
+      });
+      haltedByTrap = true;
+      flushPending = 0;
+      pendingHandler = {
+        label: winner.isIrq ? '[IRQ handler]' : '[trap handler]',
+        sublabel: winner.isIrq ? '0x80000008' : '0x80000004'
+      };
+    }
+
     // Record cells for this cycle
     if (stages.WB) {
-      rows[stages.WB.rowIdx].cells.push({
-        cycle,
-        text: 'WB',
-        kind: 'wb',
-        title: `${stages.WB.instr.asm} — Write Back`
-      });
+      if (stages.WB.isFlush) {
+        flushCycles++;
+        rows[stages.WB.rowIdx].cells.push({
+          cycle,
+          text: 'FLUSH',
+          kind: 'flush',
+          title: 'Annulled instruction (NOP)'
+        });
+      } else if (stages.WB.isMagicBne) {
+        rows[stages.WB.rowIdx].cells.push({
+          cycle,
+          text: 'BNE→XP',
+          kind: 'kernel',
+          title: `${stages.WB.instr.asm} — Magic BNE commits XP <- PC+4`
+        });
+      } else if (stages.WB.isHandler) {
+        rows[stages.WB.rowIdx].cells.push({
+          cycle,
+          text: 'WB',
+          kind: 'kernel',
+          title: `${stages.WB.instr.asm} — Handler Write Back`
+        });
+      } else {
+        rows[stages.WB.rowIdx].cells.push({
+          cycle,
+          text: 'WB',
+          kind: 'wb',
+          title: `${stages.WB.instr.asm} — Write Back`
+        });
+      }
     }
     if (stages.MEM) {
-      rows[stages.MEM.rowIdx].cells.push({
-        cycle,
-        text: 'MEM',
-        kind: 'mem',
-        title: `${stages.MEM.instr.asm} — Memory`
-      });
+      if (winner && winner.stage === 'MEM') {
+        rows[stages.MEM.rowIdx].cells.push({
+          cycle,
+          text: 'MEM!',
+          kind: 'err',
+          title: `${stages.MEM.instr.asm} — Exception in MEM (rewritten to magic BNE: XP <- PC+4)`
+        });
+      } else if (stages.MEM.isFlush) {
+        flushCycles++;
+        rows[stages.MEM.rowIdx].cells.push({
+          cycle,
+          text: 'FLUSH',
+          kind: 'flush',
+          title: 'Annulled instruction (NOP)'
+        });
+      } else if (stages.MEM.isMagicBne) {
+        rows[stages.MEM.rowIdx].cells.push({
+          cycle,
+          text: 'BNE',
+          kind: 'kernel',
+          title: `${stages.MEM.instr.asm} — Magic BNE (XP <- PC+4)`
+        });
+      } else if (stages.MEM.isHandler) {
+        rows[stages.MEM.rowIdx].cells.push({
+          cycle,
+          text: 'MEM',
+          kind: 'kernel',
+          title: `${stages.MEM.instr.asm} — Handler Memory`
+        });
+      } else {
+        rows[stages.MEM.rowIdx].cells.push({
+          cycle,
+          text: 'MEM',
+          kind: 'mem',
+          title: `${stages.MEM.instr.asm} — Memory`
+        });
+      }
     }
     if (stages.ALU) {
-      rows[stages.ALU.rowIdx].cells.push({
-        cycle,
-        text: 'ALU',
-        kind: 'alu',
-        title: `${stages.ALU.instr.asm} — Execute / ALU`
-      });
+      if (winner && winner.stage === 'ALU') {
+        rows[stages.ALU.rowIdx].cells.push({
+          cycle,
+          text: 'ALU!',
+          kind: 'err',
+          title: `${stages.ALU.instr.asm} — Exception in ALU (rewritten to magic BNE: XP <- PC+4)`
+        });
+      } else if (stages.ALU.isFlush) {
+        flushCycles++;
+        rows[stages.ALU.rowIdx].cells.push({
+          cycle,
+          text: 'FLUSH',
+          kind: 'flush',
+          title: 'Annulled instruction (NOP)'
+        });
+      } else if (stages.ALU.isMagicBne) {
+        rows[stages.ALU.rowIdx].cells.push({
+          cycle,
+          text: 'BNE',
+          kind: 'kernel',
+          title: `${stages.ALU.instr.asm} — Magic BNE (XP <- PC+4)`
+        });
+      } else if (stages.ALU.isHandler) {
+        rows[stages.ALU.rowIdx].cells.push({
+          cycle,
+          text: 'ALU',
+          kind: 'kernel',
+          title: `${stages.ALU.instr.asm} — Handler ALU`
+        });
+      } else {
+        rows[stages.ALU.rowIdx].cells.push({
+          cycle,
+          text: 'ALU',
+          kind: 'alu',
+          title: `${stages.ALU.instr.asm} — Execute / ALU`
+        });
+      }
     }
     if (stages.RF) {
-      if (stages.RF.isFlush) {
+      if (winner && winner.stage === 'RF') {
+        rows[stages.RF.rowIdx].cells.push({
+          cycle,
+          text: 'RF!',
+          kind: 'err',
+          title: `${stages.RF.instr.asm} — Exception in RF (rewritten to magic BNE: XP <- PC+4)`
+        });
+      } else if (stages.RF.isFlush) {
         flushCycles++;
         rows[stages.RF.rowIdx].cells.push({
           cycle,
           text: 'FLUSH',
           kind: 'flush',
           title: 'Annulled wrong-path instruction (NOP)'
+        });
+      } else if (stages.RF.isMagicBne) {
+        rows[stages.RF.rowIdx].cells.push({
+          cycle,
+          text: 'BNE',
+          kind: 'kernel',
+          title: `${stages.RF.instr.asm} — Magic BNE (XP <- PC+4)`
+        });
+      } else if (stages.RF.isHandler) {
+        rows[stages.RF.rowIdx].cells.push({
+          cycle,
+          text: 'RF',
+          kind: 'kernel',
+          title: `${stages.RF.instr.asm} — Handler Register Fetch`
         });
       } else if (rfStalled) {
         stallCycles++;
@@ -617,6 +902,15 @@ export function analyzePipelineHazards(
           text: 'STALL',
           kind: 'stall',
           title: `${stages.RF.instr.asm} — Stalled in RF (RAW hazard)`
+        });
+      } else if (rfCorruptNotes.length > 0) {
+        corruptCycles++;
+        const corruptText = rfCorruptNotes.map((c) => `R${c.reg} in ${c.from}`).join(', ');
+        rows[stages.RF.rowIdx].cells.push({
+          cycle,
+          text: 'STALE',
+          kind: 'err',
+          title: `${stages.RF.instr.asm} — STALE_LOAD_DATA (${corruptText}; LD data not ready until WB)`
         });
       } else if (rfBypassNotes.length > 0) {
         const noteText = rfBypassNotes.map((b) => `R${b.reg} from ${b.from}`).join(', ');
@@ -637,7 +931,21 @@ export function analyzePipelineHazards(
       }
     }
     if (stages.IF) {
-      if (ifJustEntered) {
+      if (winner && winner.stage === 'IF') {
+        rows[stages.IF.rowIdx].cells.push({
+          cycle,
+          text: winner.isIrq ? 'IRQ!' : 'IF!',
+          kind: 'err',
+          title: `${stages.IF.instr.asm} — ${winner.isIrq ? 'External IRQ' : 'Fetch fault'} in IF (rewritten to magic BNE: XP <- PC+4)`
+        });
+      } else if (stages.IF.isHandler) {
+        rows[stages.IF.rowIdx].cells.push({
+          cycle,
+          text: 'IF',
+          kind: 'kernel',
+          title: `${stages.IF.instr.asm} — Fetch Trap Handler`
+        });
+      } else if (ifJustEntered) {
         rows[stages.IF.rowIdx].cells.push({
           cycle,
           text: 'IF',
@@ -657,18 +965,55 @@ export function analyzePipelineHazards(
     }
 
     // Advance pipeline registers at clock edge
-    stages.WB = stages.MEM;
-    stages.MEM = stages.ALU;
-    if (rfStalled) {
-      stages.ALU = null; // Inject NOP bubble into ALU
-    } else if (stages.RF && stages.RF.isFlush) {
-      stages.ALU = null;
-      stages.RF = stages.IF;
+    if (winner) {
+      const winPos = ['IF', 'RF', 'ALU', 'MEM'].indexOf(winner.stage);
+      const advanceOrNull = (entry) => (entry && !entry.isFlush ? entry : null);
+      const annul = (entry) => {
+        if (!entry || entry.isFlush) return null;
+        rows[entry.rowIdx].isSquashed = true;
+        return { ...entry, isFlush: true, isMagicBne: false, isHandler: false };
+      };
+      const makeMagicBne = (entry) => ({
+        ...entry,
+        isFlush: false,
+        isMagicBne: true,
+        isHandler: false
+      });
+
+      stages.WB = winPos === 3 ? makeMagicBne(stages.MEM) : advanceOrNull(stages.MEM);
+      stages.MEM =
+        winPos === 2
+          ? makeMagicBne(stages.ALU)
+          : winPos > 2
+            ? annul(stages.ALU)
+            : advanceOrNull(stages.ALU);
+      stages.ALU =
+        winPos === 1
+          ? makeMagicBne(stages.RF)
+          : winPos > 1
+            ? annul(stages.RF)
+            : rfStalled
+              ? null
+              : advanceOrNull(stages.RF);
+      stages.RF =
+        winPos === 0
+          ? makeMagicBne(stages.IF)
+          : annul(stages.IF);
       stages.IF = null;
     } else {
-      stages.ALU = stages.RF;
-      stages.RF = stages.IF;
-      stages.IF = null;
+      stages.WB = stages.MEM && !stages.MEM.isFlush ? stages.MEM : null;
+      stages.MEM = stages.ALU && !stages.ALU.isFlush ? stages.ALU : null;
+      if (rfStalled) {
+        stages.ALU = null; // Inject NOP bubble into ALU
+      } else if (stages.RF && stages.RF.isFlush) {
+        stages.ALU = null;
+        stages.RF = stages.IF;
+        stages.IF = null;
+      } else {
+        stages.ALU = stages.RF;
+        stages.RF = stages.IF;
+        stages.IF = null;
+      }
     }
   }
 
@@ -681,7 +1026,9 @@ export function analyzePipelineHazards(
     executedCount,
     stallCycles,
     flushCycles,
+    corruptCycles,
     cpi,
-    hazards
+    hazards,
+    exceptions
   };
 }

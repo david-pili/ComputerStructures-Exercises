@@ -1,7 +1,7 @@
 /* Exercise 2: MUX & ROM Universal Logic Implementer (c4s1v2, c4s1v3, c4s1v6, c4s1v7) */
 import { el, btn, svgEl, setFeedback, THEME } from '../../core/dom.js';
 import { checkNumeric, pickRandom } from '../../core/math.js';
-import { evalBoolExpr, generateTruthTable } from '../../core/logic.js';
+import { evalBoolExpr, generateTruthTable, solveMux4Input } from '../../core/logic.js';
 import {
   createFormulaBox,
   createStatCards,
@@ -41,13 +41,6 @@ function foldedTokenToLatex(tok) {
 function nextMux4Choice(cur) {
   const idx = MUX4_CHOICES.indexOf(cur);
   return MUX4_CHOICES[(idx + 1) % MUX4_CHOICES.length];
-}
-
-function solveMux4Input(v0, v1) {
-  if (v0 === 0 && v1 === 0) return '0';
-  if (v0 === 1 && v1 === 1) return '1';
-  if (v0 === 0 && v1 === 1) return 'C';
-  return "C'";
 }
 
 export function initEx2({ markDone }) {

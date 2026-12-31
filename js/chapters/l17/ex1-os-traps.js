@@ -40,7 +40,7 @@ const SCENARIO_PRESETS = [
     ],
     skipXpAdjustOnIrq: false,
     skipSaveRestore: false,
-    note: 'C2 executes a completed SVC (0x8000000C) resuming at XP; C4 hits a blocked ReadCh SVC_RETRY resuming at XP - 4 to retry SVC; C6 switches to P1 via TIMER_IRQ.'
+    note: 'C2 executes a completed SVC (illegal opcode 1, trapping via hardware IllOp vector 0x80000004 for OS kernel SVC dispatch) resuming at XP; C4 hits a blocked ReadCh SVC_RETRY resuming at XP - 4 to retry SVC; C6 switches to P1 via TIMER_IRQ (0x80000008).'
   },
   {
     id: 'break-xp',

@@ -670,8 +670,8 @@ export function translateVirtualAddress({
 const KERNEL_PC_BIT = 0x80000000;
 const KERNEL_VECTORS = Object.freeze({
   TIMER_IRQ: 0x80000008,
-  SVC_DONE: 0x8000000c,
-  SVC_RETRY: 0x8000000c,
+  SVC_DONE: 0x80000004,
+  SVC_RETRY: 0x80000004,
   PRIV_OP: 0x80000004
 });
 
@@ -1013,7 +1013,10 @@ export function computeIsrBudgets(tasks = [], { mode = 'weak' } = {}) {
 
     if (effMode === 'weak') {
       const otherMaxService = normalized.reduce(
-        (mx, other) => (other.index !== task.index ? Math.max(mx, other.serviceTime) : mx),
+        (mx, other) =>
+          other.index !== task.index && other.priority <= task.priority
+            ? Math.max(mx, other.serviceTime)
+            : mx,
         0
       );
       const worstLatency = otherMaxService + higherService;
@@ -1378,4 +1381,25 @@ export function simulateIsrSchedule({
     preemptions,
     preemptionCount: preemptions.length
   };
+}
+
+export function assignEarliestDeadlinePriorities(tasks = []) {
+  const sorted = [...tasks].sort((a, b) => a.deadline - b.deadline || a.serviceTime - b.serviceTime);
+  const priMap = new Map();
+  const topPri = Math.min(7, sorted.length);
+  sorted.forEach((t, idx) => {
+    priMap.set(t.id, Math.max(1, topPri - idx));
+  });
+  return tasks.map((t) => ({ ...t, priority: priMap.get(t.id) }));
+}
+
+export function findBottleneckTaskId(budgetResult, scheduleResult, preferredId) {
+  const missedId = scheduleResult?.missedDeadlines?.[0]?.id;
+  if (missedId) return missedId;
+  const boundFail = budgetResult?.tasks?.find((t) => !t.meetsDeadline);
+  if (boundFail) return boundFail.id;
+  if (preferredId && budgetResult?.tasks?.some((t) => t.id === preferredId)) {
+    return preferredId;
+  }
+  return budgetResult?.tasks?.[0]?.id || null;
 }

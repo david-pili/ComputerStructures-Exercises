@@ -24,9 +24,9 @@
     <section class="intro-banner">
       <p>
         This standalone interactive lab supplements the 6 videos in <strong>L20: System-Level Communication</strong>
-        (<code>c20s1v1</code>–<code>c20s1v6</code>). Explore why modern interconnects moved from shared buses to
-        point-to-point links, compare cost, hop count, bisection bandwidth, and message latency across 7 topologies,
-        and trigger bus contention and $O(N^2)$ crossbar switch blowups. Your progress is saved locally in your browser.
+        (<code>c20s1v1</code>–<code>c20s1v6</code>). Compare cost, hop count, bisection bandwidth, and message latency
+        across 7 topologies, and explore transmission-line termination, differential 8b/10b clock recovery, and
+        multi-lane PCIe bandwidth. Your progress is saved locally in your browser.
       </p>
     </section>
 
@@ -57,12 +57,45 @@
             <li><strong>Shared Bus:</strong> $1$ shared channel with $N$ node interfaces/switches ($O(N)$ cost), $H_{\text{worst}} = 1$ ($O(1)$), $L_{\text{cut}} = 1$, and max $1$ concurrent message; suffers electrical reflections and capacitive loading as $N$ or clock rate rises.</li>
             <li><strong>Ring:</strong> $N$ point-to-point links ($O(N)$ cost), max $N$ concurrent messages; <em>bidirectional</em> gives $H_{\text{worst}} = \lfloor N/2 \rfloor$ and $L_{\text{cut}} = 2$, while <em>unidirectional</em> gives $H_{\text{worst}} = N - 1$ ($O(N)$) and $L_{\text{cut}} = 1$.</li>
             <li><strong>2D Mesh:</strong> Grid of $r = \lfloor \sqrt{N} \rfloor$ rows by $c = \lceil N / r \rceil$ columns ($O(N)$ cost). Links $= 2N - 2\sqrt{N}$ when $N$ is a perfect square (generally $\text{horiz} + (N - c)$), $H_{\text{worst}} = (r - 1) + (c - 1)$ ($O(\sqrt{N})$), and $L_{\text{cut}} = \min(r, c)$.</li>
-            <li><strong>Hypercube &amp; Tree ($O(\log N)$ latency):</strong> A $k$-cube ($N = 2^k$) has $\frac{N}{2}\log_2 N$ links ($O(N\log N)$ cost), $H_{\text{worst}} = \lceil \log_2 N \rceil$, and $L_{\text{cut}} = \lfloor N/2 \rfloor$. A tree has $N - 1$ links ($O(N)$ cost), $H_{\text{worst}} = 2\lceil \log_2 N \rceil$, and $L_{\text{cut}} = 1$ (root bottleneck unless capacity increases toward root).</li>
+            <li><strong>Hypercube &amp; Tree ($O(\log N)$ latency):</strong> A $k$-cube ($N = 2^k$) has $\frac{N}{2}\log_2 N$ links ($O(N\log N)$ cost), $H_{\text{worst}} = \lceil \log_2 N \rceil$, and $L_{\text{cut}} = \lfloor N/2 \rfloor$. A complete binary tree has $N - 1$ links ($O(N)$ cost), exact diameter $H_{\text{worst}} = d_{\max} + d_{\text{right}} \le 2\lfloor \log_2 N \rfloor$ (e.g., $5$ hops at $N=8$), and $L_{\text{cut}} = 1$ (root bottleneck unless capacity increases toward root).</li>
             <li><strong>Crossbar &amp; Complete Graph ($O(N^2)$ cost):</strong> A crossbar has $N$ node links and $N^2$ crosspoint switches with $H_{\text{worst}} = 1$, $L_{\text{cut}} = \lfloor N/2 \rfloor$, and max $N$ concurrent messages. A complete graph has $\frac{N(N-1)}{2}$ links, $H_{\text{worst}} = 1$, and $L_{\text{cut}} = \lfloor N/2 \rfloor \lceil N/2 \rceil$.</li>
             <li><strong>Physical Wire-Length Reality Check:</strong> In 3D space, worst-case physical distance grows at least as $\Omega(\sqrt[3]{N})$ ($\Omega(\sqrt{N})$ on a 2D chip), while buses and crossbars add $O(N)$ capacitive load—making 2D/3D meshes attractive at scale because wires stay short and local.</li>
           </ul>
         </details>
         <div id="ex1-root"></div>
+      </article>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-2" class="topic-section" data-section="sec-2">
+      <div class="section-heading">
+        <span class="section-pill">Videos c20s1v1, c20s1v2, c20s1v4 &amp; c20s1v5</span>
+        <h2>2. Physical Wires, Termination &amp; Serial Point-to-Point Links</h2>
+      </div>
+
+      <article id="ex-2" class="exercise-card" data-ex="ex2" data-nav="Signaling &amp; Serial Links">
+        <div class="exercise-header">
+          <div>
+            <span class="video-ref">c20s1v1, c20s1v2, c20s1v4 &amp; c20s1v5</span>
+            <h3>Exercise 2: Transmission-Line Termination &amp; 8b/10b Serial Link Lab</h3>
+          </div>
+          <span class="status-badge" id="badge-ex2">In Progress</span>
+        </div>
+        <p class="exercise-desc">
+          Simulate signal propagation and termination reflections along a real PCB wire, inspect how 8b/10b encoding
+          enables differential PLL clock recovery, and compute multi-lane PCIe effective bandwidth.
+        </p>
+        <details class="concepts-box" open>
+          <summary>Key Concepts &amp; Formulas</summary>
+          <ul>
+            <li><strong>Interfaces &amp; Point-to-Point Shift (<code>c20s1v1</code>):</strong> Durable abstractions (TCP/IP, System/360) decouple components from implementation changes, whereas exposing CPU-specific parallel buses causes backward-compatibility bottlenecks. High-speed systems moved to asynchronous, unidirectional point-to-point serial links.</li>
+            <li><strong>Transmission Lines &amp; Flight Time (<code>c20s1v2</code>):</strong> Real PCB traces have characteristic impedance $Z_0 \approx 50\,\Omega$ (or $100\,\Omega$ differential LVDS) and finite wave velocity $v = 1/\sqrt{LC} \approx 18\text{ cm/ns}$ ($\approx 7\text{ in/ns}$). One-way propagation delay is $t_{\text{flight}} = \frac{L}{v}$ and round-trip echo delay is $t_{\text{RTT}} = 2\,t_{\text{flight}}$.</li>
+            <li><strong>Termination &amp; Reflections (<code>c20s1v2</code>):</strong> At a receiver load $R_T$, the voltage reflection coefficient is $\Gamma = \frac{R_T - Z_0}{R_T + Z_0}$. Matched termination ($R_T = Z_0 \implies \Gamma = 0$) absorbs the wave cleanly with zero echoes. Unterminated open circuits ($R_T \to \infty \implies \Gamma = +1$) or shorts ($R_T = 0 \implies \Gamma = -1$) bounce energy back and forth, causing ringing and runt pulses when pulses arrive faster than settling time.</li>
+            <li><strong>Differential Signaling &amp; 8b/10b Clock Recovery (<code>c20s1v4</code>):</strong> Point-to-point differential pairs ($V_+ - V_-$) cancel common-mode noise. A Phase-Locked Loop (PLL) locks onto a preamble training sequence and recovers the clock directly from data transitions. Standard <strong>8b/10b</strong> maps $8$ payload bits to $10$ line bits ($\eta = 80\%$ coding efficiency), guaranteeing a maximum run length of $5$ identical bits and a clock-sync transition at least every $6$ bit times.</li>
+            <li><strong>Multi-Lane Serial Bandwidth (<code>c20s1v5</code>):</strong> With $W$ parallel lanes at raw bit rate $R_{\text{lane}}$ and coding efficiency $\eta$, aggregate raw rate is $\text{Rate}_{\text{raw}} = W \cdot R_{\text{lane}}$, effective payload rate is $\text{Rate}_{\text{eff}} = \eta \cdot W \cdot R_{\text{lane}}$, and byte throughput is $\text{BW}_{\text{eff}} = \frac{\text{Rate}_{\text{eff}}}{8}\text{ GB/s}$ (e.g., $8$ PCIe v2 lanes $\times 5\text{ Gb/s} \times 0.8 = 32\text{ Gb/s} = 4\text{ GB/s}$).</li>
+          </ul>
+        </details>
+        <div id="ex2-root"></div>
       </article>
     </section>
   </main>

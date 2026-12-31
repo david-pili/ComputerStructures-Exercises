@@ -1,6 +1,11 @@
 /* Exercise 1: Weak vs. Strong Priority Preemption & Deadline Budget (c18s1v4 - c18s1v7) */
 import { el, btn, setFeedback } from '../../core/dom.js';
-import { computeIsrBudgets, simulateIsrSchedule } from '../../core/memory.js';
+import {
+  computeIsrBudgets,
+  simulateIsrSchedule,
+  assignEarliestDeadlinePriorities,
+  findBottleneckTaskId
+} from '../../core/memory.js';
 import { checkNumeric, fmt } from '../../core/math.js';
 import {
   createFormulaBox,
@@ -129,27 +134,6 @@ function cloneTasks(tasks) {
   return tasks.map((t) => ({ ...t }));
 }
 
-function assignEarliestDeadlinePriorities(tasks) {
-  const sorted = [...tasks].sort((a, b) => a.deadline - b.deadline || a.serviceTime - b.serviceTime);
-  const priMap = new Map();
-  const topPri = Math.min(7, sorted.length);
-  sorted.forEach((t, idx) => {
-    priMap.set(t.id, Math.max(1, topPri - idx));
-  });
-  return tasks.map((t) => ({ ...t, priority: priMap.get(t.id) }));
-}
-
-function findBottleneckTaskId(budgetResult, scheduleResult, preferredId) {
-  const missedId = scheduleResult?.missedDeadlines?.[0]?.id;
-  if (missedId) return missedId;
-  const boundFail = budgetResult?.tasks?.find((t) => !t.meetsDeadline);
-  if (boundFail) return boundFail.id;
-  if (preferredId && budgetResult?.tasks?.some((t) => t.id === preferredId)) {
-    return preferredId;
-  }
-  return budgetResult?.tasks?.[0]?.id || null;
-}
-
 function buildFormulaLines(tasks, budgets, focusId, unitLabel) {
   const lines = [];
   const periodicTasks = tasks.filter((t) => Number.isFinite(t.period) && t.period > 0);
@@ -176,10 +160,12 @@ function buildFormulaLines(tasks, budgets, focusId, unitLabel) {
     const verdict = bt.meetsDeadline ? `\\le D = ${bt.deadline}\\text{ (PASS)}` : `> D = ${bt.deadline}\\text{ (MISS!)}`;
 
     if (budgets.mode === 'weak') {
-      const otherMaxTerms = tasks.filter((o) => o.id !== bt.id).map((o) => o.serviceTime);
+      const otherMaxTerms = tasks
+        .filter((o) => o.id !== bt.id && o.priority <= bt.priority)
+        .map((o) => o.serviceTime);
       const maxTermStr = otherMaxTerms.length > 0 ? `\\max(${otherMaxTerms.join(', ')})` : '0';
       lines.push(
-        `Weak bound for ${bt.name} (PRI ${bt.priority}): $L_{\\text{worst}} = \\max_{j \\neq i} C_j + \\sum_{\\text{pri}(k) > \\text{pri}(i)} C_k = ${maxTermStr} + (${higherTerms}) = ${bt.otherMaxService} + ${bt.higherService} = ${bt.worstLatency}$; $R_{\\text{worst}} = ${bt.worstLatency} + ${bt.serviceTime} = ${bt.worstCompletion} ${verdict}$.`
+        `Weak bound for ${bt.name} (PRI ${bt.priority}): $L_{\\text{worst}} = \\max_{j \\neq i,\\, \\text{pri}(j) \\le \\text{pri}(i)} C_j + \\sum_{\\text{pri}(k) > \\text{pri}(i)} C_k = ${maxTermStr} + (${higherTerms}) = ${bt.otherMaxService} + ${bt.higherService} = ${bt.worstLatency}$; $R_{\\text{worst}} = ${bt.worstLatency} + ${bt.serviceTime} = ${bt.worstCompletion} ${verdict}$.`
       );
     } else {
       lines.push(
@@ -787,14 +773,18 @@ export function initEx1(ctx) {
           const sCheck = checkNumeric(p1StrongIn.value, targetStrong.worstCompletion, 0.01);
           const oOk = p1OutcomeSelect.value === expectedOutcome;
           if (wCheck.ok && sCheck.ok && oOk) {
+            const weakVerdict = targetWeak.meetsDeadline ? 'met' : 'miss';
+            const strongVerdict = targetStrong.meetsDeadline ? 'met' : 'miss';
+            const weakCmp = targetWeak.meetsDeadline ? '<=' : '>';
+            const strongCmp = targetStrong.meetsDeadline ? '<=' : '>';
             return {
               ok: true,
-              msg: `Correct! Weak R_worst = ${targetWeak.otherMaxService} + ${targetWeak.higherService} + ${targetWeak.serviceTime} = ${targetWeak.worstCompletion} (> ${targetWeak.deadline}, miss); Strong R_worst = ${targetStrong.higherService} + ${targetStrong.serviceTime} = ${targetStrong.worstCompletion} (<= ${targetStrong.deadline}, met).`
+              msg: `Correct! Weak R_worst = ${targetWeak.otherMaxService} + ${targetWeak.higherService} + ${targetWeak.serviceTime} = ${targetWeak.worstCompletion} (${weakCmp} ${targetWeak.deadline}, ${weakVerdict}); Strong R_worst = ${targetStrong.higherService} + ${targetStrong.serviceTime} = ${targetStrong.worstCompletion} (${strongCmp} ${targetStrong.deadline}, ${strongVerdict}).`
             };
           }
           const hints = [];
           if (!wCheck.ok) {
-            hints.push('Weak R_worst = max_{j != i} C_j + sum_{pri(k) > pri(i)} C_k + C_i.');
+            hints.push('Weak R_worst = max_{j != i, pri(j) <= pri(i)} C_j + sum_{pri(k) > pri(i)} C_k + C_i.');
           }
           if (!sCheck.ok) {
             hints.push('Strong R_worst = sum_{pri(k) > pri(i)} C_k + C_i (lower-priority tasks cannot block).');

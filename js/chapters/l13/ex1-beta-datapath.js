@@ -591,7 +591,7 @@ export function initEx1({ markDone }) {
     tbl.append(tbody);
 
     romHost.innerHTML = '';
-    romHost.append(tbl);
+    romHost.append(el('div', { className: 'table-wrap' }, [tbl]));
   }
 
   function renderDatapathSvg(preset, simState, evalRes) {

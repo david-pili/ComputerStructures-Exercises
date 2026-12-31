@@ -2,6 +2,14 @@
 import { el, THEME } from '../../core/dom.js';
 import { fmt, checkNumeric, pickRandom } from '../../core/math.js';
 import {
+  buildDSegments,
+  sampleSegsAt,
+  getDTransitions,
+  mergeSegments,
+  computeRegisterTrace,
+  computeLatchTrace
+} from '../../core/timing.js';
+import {
   createFormulaBox,
   createStatCards,
   createStepperControls,
@@ -100,196 +108,6 @@ const WINDOW_CHALLENGES = [
     explain: 'D must remain stable until 16 + 1.2 = 17.2 ns (and from 16 - 1.8 = 14.2 ns). A change at 16.9 ns violates hold time.'
   }
 ];
-
-function buildDSegments(pattern, tEdge) {
-  const te = Math.max(0.25, Math.min(TOTAL_TIME - 0.25, tEdge));
-  if (pattern === 'step_fall') {
-    return [
-      { start: 0, end: te, value: 1 },
-      { start: te, end: TOTAL_TIME, value: 0 }
-    ];
-  }
-  if (pattern === 'pulse') {
-    const tEnd = Math.min(TOTAL_TIME, te + 2.0);
-    const segs = [{ start: 0, end: te, value: 0 }];
-    if (tEnd > te) segs.push({ start: te, end: tEnd, value: 1 });
-    if (tEnd < TOTAL_TIME) segs.push({ start: tEnd, end: TOTAL_TIME, value: 0 });
-    return segs;
-  }
-  return [
-    { start: 0, end: te, value: 0 },
-    { start: te, end: TOTAL_TIME, value: 1 }
-  ];
-}
-
-function sampleSegsAt(segs, t) {
-  for (let i = 0; i < segs.length; i++) {
-    const s = segs[i];
-    if (t >= s.start - 1e-9 && t < s.end - 1e-9) return s.value;
-  }
-  return segs.length ? segs[segs.length - 1].value : 0;
-}
-
-function getDTransitions(segs) {
-  const list = [];
-  for (let i = 1; i < segs.length; i++) {
-    if (segs[i].value !== segs[i - 1].value) {
-      list.push({ t: segs[i].start, from: segs[i - 1].value, to: segs[i].value });
-    }
-  }
-  return list;
-}
-
-function clkAt(t) {
-  return sampleSegsAt(CLK_SEGMENTS, t);
-}
-
-function mergeSegments(segs) {
-  const out = [];
-  segs.forEach((s) => {
-    if (s.end <= s.start + 1e-9) return;
-    const prev = out[out.length - 1];
-    if (
-      prev &&
-      Math.abs(prev.end - s.start) < 1e-9 &&
-      prev.value === s.value &&
-      Boolean(prev.fault) === Boolean(s.fault) &&
-      (prev.label || '') === (s.label || '')
-    ) {
-      prev.end = s.end;
-    } else {
-      out.push({ ...s });
-    }
-  });
-  return out;
-}
-
-function computeRegisterTrace(dSegs) {
-  const transitions = getDTransitions(dSegs);
-  const violations = [];
-  const segs = [];
-  let curT = 0;
-  let curVal = 0;
-
-  RISING_EDGES.forEach((tr, idx) => {
-    const nextEdge = idx + 1 < RISING_EDGES.length ? RISING_EDGES[idx + 1] : TOTAL_TIME;
-    const winStart = tr - REG_SPECS.tSetup;
-    const winEnd = tr + REG_SPECS.tHold;
-    const bad = transitions.filter((ev) => ev.t > winStart + 1e-9 && ev.t < winEnd - 1e-9);
-
-    if (bad.length > 0) {
-      const kind = bad.some((ev) => ev.t < tr) ? 'Setup' : 'Hold';
-      violations.push({ edge: tr, kind, events: bad });
-      const tCdEnd = Math.min(TOTAL_TIME, tr + REG_SPECS.tCd);
-      const tFaultEnd = idx + 1 < RISING_EDGES.length ? Math.min(TOTAL_TIME, nextEdge + REG_SPECS.tCd) : TOTAL_TIME;
-      if (tCdEnd > curT) {
-        segs.push({ start: curT, end: tCdEnd, value: curVal });
-      }
-      segs.push({ start: tCdEnd, end: tFaultEnd, value: 'X', fault: true, label: `${kind} Viol.` });
-      curT = tFaultEnd;
-      curVal = 'X';
-      return;
-    }
-
-    const sampled = sampleSegsAt(dSegs, tr);
-    if (curVal === 'X') {
-      const tPdEnd = Math.min(TOTAL_TIME, tr + REG_SPECS.tPd);
-      if (tPdEnd > curT) {
-        segs.push({ start: curT, end: tPdEnd, value: 'X', fault: false, label: 'tCD..tPD' });
-      }
-      curT = tPdEnd;
-      curVal = sampled;
-    } else if (sampled !== curVal) {
-      const tCdEnd = Math.min(TOTAL_TIME, tr + REG_SPECS.tCd);
-      const tPdEnd = Math.min(TOTAL_TIME, tr + REG_SPECS.tPd);
-      if (tCdEnd > curT) segs.push({ start: curT, end: tCdEnd, value: curVal });
-      if (tPdEnd > tCdEnd) segs.push({ start: tCdEnd, end: tPdEnd, value: 'X', fault: false, label: 'tPD' });
-      curT = tPdEnd;
-      curVal = sampled;
-    }
-  });
-
-  if (curT < TOTAL_TIME) {
-    segs.push({ start: curT, end: TOTAL_TIME, value: curVal });
-  }
-
-  return { qSegs: mergeSegments(segs), violations };
-}
-
-function computeLatchTrace(dSegs) {
-  const transitions = getDTransitions(dSegs);
-  const violations = [];
-  const segs = [];
-  const openWindows = [
-    { open: 4, close: 8 },
-    { open: 12, close: 16 }
-  ];
-
-  let curT = 0;
-  let heldVal = 0;
-
-  openWindows.forEach((win) => {
-    // Closed phase before open
-    if (win.open > curT) {
-      segs.push({ start: curT, end: win.open, value: heldVal });
-      curT = win.open;
-    }
-
-    // While open (G = 1), Q follows D delayed by tPd
-    let qOpen = heldVal;
-    const dAtOpen = sampleSegsAt(dSegs, win.open);
-    const changesInOpen = [];
-
-    if (dAtOpen !== qOpen || qOpen === 'X') {
-      changesInOpen.push({ at: win.open, to: dAtOpen });
-    }
-    transitions.forEach((ev) => {
-      if (ev.t > win.open + 1e-9 && ev.t < win.close - 1e-9) {
-        changesInOpen.push({ at: ev.t, to: ev.to });
-      }
-    });
-
-    changesInOpen.forEach((ch) => {
-      const tStart = Math.max(curT, ch.at);
-      const tSettle = Math.min(win.close, ch.at + LATCH_SPECS.tPd);
-      if (tStart > curT) {
-        segs.push({ start: curT, end: tStart, value: qOpen });
-      }
-      if (tSettle > tStart) {
-        segs.push({ start: tStart, end: tSettle, value: 'X', fault: false });
-      }
-      curT = tSettle;
-      qOpen = ch.to;
-    });
-
-    if (win.close > curT) {
-      segs.push({ start: curT, end: win.close, value: qOpen });
-      curT = win.close;
-    }
-
-    // Check setup/hold around falling edge if win.close < TOTAL_TIME
-    if (win.close < TOTAL_TIME) {
-      const bad = transitions.filter(
-        (ev) => ev.t > win.close - LATCH_SPECS.tSetup + 1e-9 && ev.t < win.close + LATCH_SPECS.tHold - 1e-9
-      );
-      if (bad.length > 0) {
-        const kind = bad.some((ev) => ev.t < win.close) ? 'Setup' : 'Hold';
-        violations.push({ edge: win.close, kind, events: bad });
-        heldVal = 'X';
-        segs.push({ start: win.close, end: 12, value: 'X', fault: true, label: `${kind} Viol.` });
-        curT = 12;
-      } else {
-        heldVal = sampleSegsAt(dSegs, win.close);
-      }
-    }
-  });
-
-  if (curT < TOTAL_TIME) {
-    segs.push({ start: curT, end: TOTAL_TIME, value: heldVal });
-  }
-
-  return { qSegs: mergeSegments(segs), violations };
-}
 
 export function initEx1({ markDone }) {
   const root = document.getElementById('ex1-root');
@@ -443,7 +261,7 @@ export function initEx1({ markDone }) {
   }
 
   function describeStepBeat(dev, dSegs, qSegs, violations) {
-    const clkVal = clkAt(stepT);
+    const clkVal = sampleSegsAt(CLK_SEGMENTS, stepT);
     const dVal = sampleSegsAt(dSegs, stepT);
     const qVal = sampleSegsAt(qSegs, stepT);
     const clkPhase =
@@ -490,8 +308,22 @@ export function initEx1({ markDone }) {
     breakRow.hidden = mode !== 'break';
 
     const dev = effectiveDevice();
-    const dSegs = buildDSegments(pattern, tEdge);
-    const trace = dev === 'latch' ? computeLatchTrace(dSegs) : computeRegisterTrace(dSegs);
+    const dSegs = buildDSegments(pattern, tEdge, TOTAL_TIME);
+    const trace =
+      dev === 'latch'
+        ? computeLatchTrace(dSegs, {
+            totalTime: TOTAL_TIME,
+            openWindows: [
+              { open: 4, close: 8 },
+              { open: 12, close: 16 }
+            ],
+            ...LATCH_SPECS
+          })
+        : computeRegisterTrace(dSegs, {
+            totalTime: TOTAL_TIME,
+            risingEdges: RISING_EDGES,
+            ...REG_SPECS
+          });
 
     const bands =
       dev === 'latch'

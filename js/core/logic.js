@@ -97,6 +97,135 @@ export function simulateRestorationChain({ vin0, stages, noiseSequence = [], vtc
   };
 }
 
+export function evalPhysicalVtc(vin, deviceId = 'cmos_lec') {
+  const v = clamp(Number(vin) || 0, 0, 5);
+  let vout;
+  let gain;
+
+  if (deviceId === 'cmos_lec') {
+    // Steep nonlinear CMOS inverter calibrated to c2s4v2 (VOL=0.5, VIL=1.0, VIH=3.0, VOH=3.5)
+    const lo = 0.35;
+    const hi = 4.9;
+    const vm = 2.1;
+    const k = 5.5;
+    const e = Math.exp(k * (v - vm));
+    const sig = 1 / (1 + e);
+    vout = clamp(lo + (hi - lo) * sig, 0, 5);
+    gain = -(hi - lo) * k * sig * (1 - sig);
+  } else if (deviceId === 'cmos_sharp') {
+    // Sharper symmetric CMOS inverter with midpoint gain G = -5
+    const vm = 2.5;
+    const k = 4.0;
+    const e = Math.exp(k * (v - vm));
+    const sig = 1 / (1 + e);
+    vout = clamp(5.0 * sig, 0, 5);
+    gain = -5.0 * k * sig * (1 - sig);
+  } else if (deviceId === 'linear_weak') {
+    // Break-It weak-gain linear device (|G| = 0.6 < 1)
+    const raw = 4.0 - 0.6 * v;
+    vout = clamp(raw, 0, 5);
+    gain = raw > 0 && raw < 5 ? -0.6 : 0;
+  } else {
+    throw new Error(`Unknown physical VTC device "${deviceId}"`);
+  }
+
+  return { vout, gain, deviceId };
+}
+
+export function checkVtcAgainstDiscipline(deviceId, { VOL, VIL, VIH, VOH, VDD = 5 }) {
+  const discipline = analyzeStaticDiscipline({ VOL, VIL, VIH, VOH });
+  const violations = [...discipline.errors];
+
+  const voutAtVil = evalPhysicalVtc(VIL, deviceId).vout;
+  const voutAtVih = evalPhysicalVtc(VIH, deviceId).vout;
+  const midVin = Number.isFinite(VIL) && Number.isFinite(VIH) ? (VIL + VIH) / 2 : VDD / 2;
+  const midGain = evalPhysicalVtc(midVin, deviceId).gain;
+
+  if (discipline.valid) {
+    const samples = 40;
+    let minLowVout = Infinity;
+    const lowEnd = clamp(VIL, 0, VDD);
+    for (let i = 0; i <= samples; i++) {
+      const x = (i / samples) * lowEnd;
+      const y = evalPhysicalVtc(x, deviceId).vout;
+      if (y < minLowVout) minLowVout = y;
+    }
+    if (minLowVout < VOH - 1e-9) {
+      violations.push(
+        `Low-input Vout drops to ${minLowVout.toFixed(2)} V on [0, VIL], violating Vout >= VOH (${VOH.toFixed(2)} V).`
+      );
+    }
+
+    let maxHighVout = -Infinity;
+    const highStart = clamp(VIH, 0, VDD);
+    for (let i = 0; i <= samples; i++) {
+      const x = highStart + (i / samples) * (VDD - highStart);
+      const y = evalPhysicalVtc(x, deviceId).vout;
+      if (y > maxHighVout) maxHighVout = y;
+    }
+    if (maxHighVout > VOL + 1e-9) {
+      violations.push(
+        `High-input Vout rises to ${maxHighVout.toFixed(2)} V on [VIH, VDD], violating Vout <= VOL (${VOL.toFixed(2)} V).`
+      );
+    }
+  }
+
+  return {
+    passes: violations.length === 0,
+    voutAtVil,
+    voutAtVih,
+    midGain,
+    violations
+  };
+}
+
+export function simulateAnalogChain({
+  vin0,
+  stages,
+  noiseSequence = [],
+  vtc = { VOL: 0.5, VIL: 1.5, VIH: 3.5, VOH: 4.5, VDD: 5.0 }
+}) {
+  const { VIL = 1.5, VIH = 3.5, VDD = 5.0 } = vtc || {};
+  const list = [];
+  const forbiddenStages = [];
+  let vin = vin0;
+
+  for (let i = 0; i < stages; i++) {
+    const vinBand = classifyBand(vin, VIL, VIH);
+    const vout = clamp(vin, 0, VDD);
+    const voutBand = classifyBand(vout, VIL, VIH);
+    const noise = Number.isFinite(noiseSequence[i]) ? noiseSequence[i] : 0;
+    const vAfterNoise = clamp(vout + noise, 0, VDD);
+    const afterNoiseBand = classifyBand(vAfterNoise, VIL, VIH);
+    const inForbidden = vinBand === 'FORBIDDEN' || afterNoiseBand === 'FORBIDDEN';
+    if (inForbidden) forbiddenStages.push(i + 1);
+
+    list.push({
+      stage: i + 1,
+      vin,
+      vinBand,
+      vout,
+      voutBand,
+      noise,
+      vAfterNoise,
+      afterNoiseBand,
+      inForbidden
+    });
+    vin = vAfterNoise;
+  }
+
+  const finalVoltage = list.length > 0 ? list[list.length - 1].vAfterNoise : clamp(vin0, 0, VDD);
+  const finalBand = classifyBand(finalVoltage, VIL, VIH);
+
+  return {
+    stages: list,
+    finalVoltage,
+    finalBand,
+    stayedValid: classifyBand(vin0, VIL, VIH) !== 'FORBIDDEN' && forbiddenStages.length === 0,
+    forbiddenStages
+  };
+}
+
 /* ==========================================================================
  * L03: CMOS Switch Networks & Path Delay
  * ========================================================================== */
@@ -619,5 +748,112 @@ export function analyzeKmapCover(groups, truthValues, varNames) {
     isMinimal,
     allGroupsValid,
     groupResults
+  };
+}
+
+export function solveMux4Input(v0, v1) {
+  if (v0 === 0 && v1 === 0) return '0';
+  if (v0 === 1 && v1 === 1) return '1';
+  if (v0 === 0 && v1 === 1) return 'C';
+  return "C'";
+}
+
+export function solveMinimalSop3(bits, varLatex = ['S_1', 'S_0', 'X']) {
+  // bits: length-8 array indexed by (b0<<2 | b1<<1 | b2)
+  let targetMask = 0;
+  const ones = [];
+  for (let m = 0; m < 8; m++) {
+    if (bits[m] === 1) {
+      targetMask |= 1 << m;
+      ones.push(m);
+    }
+  }
+  if (targetMask === 0) {
+    return { latex: '0', minterms: [], literals: 0 };
+  }
+  if (targetMask === 255) {
+    return { latex: '1', minterms: ones, literals: 0 };
+  }
+
+  // Generate all 27 subcubes (d0, d1, d2 in {0, 1, 2=free})
+  const subcubes = [];
+  for (let c = 0; c < 27; c++) {
+    const d2 = c % 3;
+    const d1 = Math.floor(c / 3) % 3;
+    const d0 = Math.floor(c / 9);
+    const digits = [d0, d1, d2];
+    let hasZero = false;
+    let mask = 0;
+    let size = 0;
+    for (let m = 0; m < 8; m++) {
+      const b0 = (m >> 2) & 1;
+      const b1 = (m >> 1) & 1;
+      const b2 = m & 1;
+      const match =
+        (d0 === 2 || d0 === b0) &&
+        (d1 === 2 || d1 === b1) &&
+        (d2 === 2 || d2 === b2);
+      if (match) {
+        if (bits[m] === 0) {
+          hasZero = true;
+          break;
+        }
+        mask |= 1 << m;
+        size += 1;
+      }
+    }
+    if (!hasZero && mask !== 0) {
+      subcubes.push({ digits, mask, size });
+    }
+  }
+
+  const primes = subcubes.filter(
+    (p, i) => !subcubes.some((q, j) => j !== i && q.size > p.size && (p.mask & q.mask) === p.mask)
+  );
+
+  let bestCover = null;
+  let bestLit = Infinity;
+
+  function litCount(cube) {
+    return cube.digits.filter((d) => d !== 2).length;
+  }
+
+  function search(covered, chosen, curLit) {
+    if (bestCover && (chosen.length > bestCover.length || (chosen.length === bestCover.length && curLit >= bestLit))) {
+      return;
+    }
+    if (covered === targetMask) {
+      bestCover = chosen.slice();
+      bestLit = curLit;
+      return;
+    }
+    const uncovered = targetMask & ~covered;
+    let firstBit = 0;
+    while (((uncovered >> firstBit) & 1) === 0) firstBit += 1;
+    const bitMask = 1 << firstBit;
+    const cands = primes.filter((p) => (p.mask & bitMask) !== 0);
+    cands.sort((a, b) => b.size - a.size);
+    for (let i = 0; i < cands.length; i++) {
+      chosen.push(cands[i]);
+      search(covered | cands[i].mask, chosen, curLit + litCount(cands[i]));
+      chosen.pop();
+    }
+  }
+
+  search(0, [], 0);
+
+  const termLatex = (bestCover || []).map((cube) => {
+    const parts = [];
+    cube.digits.forEach((d, idx) => {
+      if (d === 1) parts.push(varLatex[idx]);
+      else if (d === 0) parts.push(`\\bar{${varLatex[idx]}}`);
+    });
+    return parts.length === 0 ? '1' : parts.join('');
+  });
+
+  return {
+    latex: termLatex.join(' + '),
+    minterms: ones,
+    literals: bestLit
   };
 }

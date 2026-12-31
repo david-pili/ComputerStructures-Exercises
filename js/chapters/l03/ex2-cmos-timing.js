@@ -330,8 +330,8 @@ export function initEx2({ markDone }) {
       );
     });
 
-    // Draw Circuit SVG
-    const svg = svgEl('svg', { viewBox: '0 0 490 200', width: '100%', height: '200', class: 'centered-svg' });
+    // Draw Circuit SVG (left margin widened to -34 so 'C (fast)' never clips)
+    const svg = svgEl('svg', { viewBox: '-34 0 524 200', width: '100%', height: '200', class: 'centered-svg' });
 
     const critSet = new Set(critPath.gates);
     const shortSet = new Set(shortPath.gates);
@@ -559,7 +559,7 @@ export function initEx2({ markDone }) {
   });
 
   function renderWaveformSvg(sc, phase) {
-    const svg = svgEl('svg', { viewBox: '0 0 560 220', width: '100%', height: '220', class: 'centered-svg' });
+    const svg = svgEl('svg', { viewBox: '0 0 560 224', width: '100%', height: '224', class: 'centered-svg' });
     const x0 = 115;
     const xMax = 535;
     const tToX = (t) => x0 + (t / 10) * (xMax - x0);
@@ -572,7 +572,7 @@ export function initEx2({ markDone }) {
           x1: tx,
           y1: 22,
           x2: tx,
-          y2: 190,
+          y2: t === 3 ? 204 : 190,
           stroke: t === 2 || t === 3 || t === 6 ? THEME.slateLight : THEME.gridLine,
           'stroke-width': 1,
           'stroke-dasharray': t === 3 || t === 6 ? '3,3' : 'none'
@@ -583,7 +583,7 @@ export function initEx2({ markDone }) {
       svg.appendChild(
         svgEl(
           'text',
-          { x: tx, y: 206, 'text-anchor': 'middle', 'font-size': '9.5', 'font-family': 'monospace', fill: THEME.muted },
+          { x: tx, y: t === 3 ? 216 : 202, 'text-anchor': 'middle', 'font-size': '9.5', 'font-family': 'monospace', fill: THEME.muted },
           lbl
         )
       );

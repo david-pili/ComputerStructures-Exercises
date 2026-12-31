@@ -149,13 +149,13 @@ function renderFsmDiagramSvg({
   unreachableSet,
   onStateClick
 }) {
-  const svgW = 540;
-  const svgH = 272;
+  const svgW = 580;
+  const svgH = 294;
   const R = 28;
   const uid = ++arrowMarkerSeq;
 
   const svg = svgEl('svg', {
-    viewBox: `0 0 ${svgW} ${svgH}`,
+    viewBox: `-20 -4 ${svgW} ${svgH}`,
     width: '100%',
     height: String(svgH),
     class: 'centered-svg'
@@ -456,16 +456,16 @@ function renderSynchronizerWaveform(syncRegs, glitchInjected) {
       name: 'CLK',
       color: THEME.amberEdge,
       segments: [
-        { start: 0, end: 5, value: 0 },
-        { start: 5, end: 10, value: 1 },
-        { start: 10, end: 15, value: 0 },
-        { start: 15, end: 20, value: 1 },
-        { start: 20, end: 25, value: 0 },
-        { start: 25, end: 30, value: 1 },
-        { start: 30, end: 35, value: 0 },
-        { start: 35, end: 40, value: 1 },
-        { start: 40, end: 45, value: 0 },
-        { start: 45, end: 50, value: 1 }
+        { start: 0, end: 5, value: 1 },
+        { start: 5, end: 10, value: 0 },
+        { start: 10, end: 15, value: 1 },
+        { start: 15, end: 20, value: 0 },
+        { start: 20, end: 25, value: 1 },
+        { start: 25, end: 30, value: 0 },
+        { start: 30, end: 35, value: 1 },
+        { start: 35, end: 40, value: 0 },
+        { start: 40, end: 45, value: 1 },
+        { start: 45, end: 50, value: 0 }
       ]
     },
     {
@@ -543,6 +543,7 @@ function renderSynchronizerWaveform(syncRegs, glitchInjected) {
   return renderWaveformSvg({
     totalTime: 50,
     clockPeriod: 10,
+    skipEdgeEndpoints: true,
     stepWidth: 42,
     signals,
     bands,

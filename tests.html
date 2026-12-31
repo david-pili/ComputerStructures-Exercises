@@ -55,6 +55,11 @@
       analyzeStaticDiscipline,
       evalVtc,
       simulateRestorationChain,
+      evalPhysicalVtc,
+      checkVtcAgainstDiscipline,
+      simulateAnalogChain,
+      solveMinimalSop3,
+      solveMux4Input,
       evalSwitchExpr,
       analyzeCmosNetwork,
       computePathDelay,
@@ -67,13 +72,24 @@
     import {
       checkSequentialTiming,
       maxLogicPd,
+      buildDSegments,
+      sampleSegsAt,
+      getDTransitions,
+      mergeSegments,
+      computeRegisterTrace,
+      computeLatchTrace,
       fsmBitsNeeded,
       analyzeFsm,
       stepFsm,
       computePipelineMetrics,
       validatePipelineContours,
+      computeUnpipelinedDelay,
+      computeStageBreakdown,
+      simulateHandshakeTrace,
       computeDynamicPower,
-      computeAdderMetrics
+      computeAdderMetrics,
+      computeMultPartialProducts,
+      computeMultiplierMetrics
     } from './js/core/timing.js';
     import {
       BETA_OPCODES,
@@ -81,6 +97,8 @@
       encodeBeta,
       decodeBeta,
       computeBranchTarget,
+      stripBetaComment,
+      extractAsmSymbols,
       assembleBetaTwoPass,
       stepTuringMachine,
       parseExprAst,
@@ -90,7 +108,10 @@
       BETA_VECTOR_ILLOP,
       BETA_VECTOR_XADR,
       BETA_CONTROL_TABLE,
-      evalBetaControlSignals
+      evalBetaControlSignals,
+      compileStatementTemplate,
+      createInitialCfgState,
+      stepCfgOptimization
     } from './js/core/beta.js';
     import {
       computeCacheGeometry,
@@ -102,7 +123,9 @@
       translateVirtualAddress,
       simulateOsTimesharing,
       computeIsrBudgets,
-      simulateIsrSchedule
+      simulateIsrSchedule,
+      assignEarliestDeadlinePriorities,
+      findBottleneckTaskId
     } from './js/core/memory.js';
     import {
       parsePipeInstr,
@@ -112,7 +135,12 @@
       simulateSemaphoreTrace,
       computeTopologyMetrics,
       computeAmdahl,
-      simulateMesiCoherence
+      simulateMesiCoherence,
+      computeWirePropagation,
+      computeSerialLinkRate,
+      computePipelineLimit,
+      analyzeIlpDependencies,
+      computeSimdSpeedup
     } from './js/core/concurrency.js';
 
     const results = [];
@@ -1058,10 +1086,16 @@
 
       const loadUseProg = ['LD(R1, 0, R2)', 'ADD(R2, R3, R4)'];
       const loadUse = analyzePipelineHazards(loadUseProg, { bypass: true });
-      assert(loadUse.numCycles === 7 && loadUse.stallCycles === 1 && loadUse.flushCycles === 0);
-      assert(Math.abs(loadUse.cpi - 1.5) < 1e-9);
-      assert(loadUse.hazards.some((h) => h.type === 'LOAD_USE' && h.resolvedBy === 'STALL' && h.reg === 2));
-      assert(loadUse.hazards.some((h) => h.type === 'RAW' && h.resolvedBy === 'BYPASS_MEM' && h.reg === 2));
+      assert(loadUse.numCycles === 8 && loadUse.stallCycles === 2 && loadUse.flushCycles === 0);
+      assert(Math.abs(loadUse.cpi - 2.0) < 1e-9);
+      assert(loadUse.hazards.filter((h) => h.type === 'LOAD_USE' && h.resolvedBy === 'STALL' && h.reg === 2).length === 2);
+      assert(loadUse.hazards.some((h) => h.type === 'RAW' && h.resolvedBy === 'BYPASS_WB' && h.reg === 2));
+
+      const loadOneGap = analyzePipelineHazards(['LD(R1, 0, R2)', 'ADDC(R5, 1, R6)', 'ADD(R2, R3, R4)'], { bypass: true });
+      assert(loadOneGap.stallCycles === 1 && loadOneGap.hazards.some((h) => h.resolvedBy === 'BYPASS_WB'));
+
+      const loadTwoGap = analyzePipelineHazards(['LD(R1, 0, R2)', 'ADDC(R5, 1, R6)', 'SUBC(R7, 1, R8)', 'ADD(R2, R3, R4)'], { bypass: true });
+      assert(loadTwoGap.stallCycles === 0 && loadTwoGap.hazards.some((h) => h.resolvedBy === 'BYPASS_WB'));
 
       const brProg = ['BEQ(R1, target, R31) // taken', 'ADD(R2, R3, R4)'];
       const brRes = analyzePipelineHazards(brProg, { bypass: true, branchTakenPenalty: 1 });
@@ -1182,7 +1216,8 @@
         quantum: 5,
         events: [{ cycle: 2, type: 'SVC_DONE' }]
       });
-      assert(svcDone.trace[1].event === 'SVC_DONE' && svcDone.trace[1].resumedPc === svcDone.trace[1].xpBefore);
+      assert(svcDone.trace[1].event === 'SVC_DONE' && svcDone.trace[1].pc === 0x80000004);
+      assert(svcDone.trace[1].resumedPc === svcDone.trace[1].xpBefore);
       assert(svcDone.trace[2].pc === 0x1008);
 
       const svcRetry = simulateOsTimesharing({
@@ -1191,7 +1226,8 @@
         quantum: 5,
         events: [{ cycle: 2, type: 'SVC_RETRY' }]
       });
-      assert(svcRetry.trace[1].event === 'SVC_RETRY' && svcRetry.trace[1].resumedPc === svcRetry.trace[1].xpBefore - 4);
+      assert(svcRetry.trace[1].event === 'SVC_RETRY' && svcRetry.trace[1].pc === 0x80000004);
+      assert(svcRetry.trace[1].resumedPc === svcRetry.trace[1].xpBefore - 4);
       assert(svcRetry.trace[2].pc === 0x1004);
 
       const skipXp = simulateOsTimesharing({
@@ -1229,8 +1265,8 @@
       const weakDev = computeIsrBudgets(devices, { mode: 'weak' });
       const weakById = Object.fromEntries(weakDev.tasks.map((t) => [t.id, t]));
       assert(weakById.Disk.worstLatency === 4 && weakById.Disk.worstCompletion === 9 && weakById.Disk.meetsDeadline === false);
-      assert(weakById.Printer.worstCompletion === 14 && weakById.Printer.meetsDeadline === true);
-      assert(weakById.Keyboard.worstCompletion === 18 && weakById.Keyboard.meetsDeadline === true);
+      assert(weakById.Printer.worstCompletion === 13 && weakById.Printer.meetsDeadline === true);
+      assert(weakById.Keyboard.worstLatency === 9 && weakById.Keyboard.worstCompletion === 13 && weakById.Keyboard.meetsDeadline === true);
       assert(weakDev.allMeetDeadlines === false);
 
       const strongDev = computeIsrBudgets(devices, { mode: 'strong' });
@@ -1251,7 +1287,7 @@
       assert(weakIss.schedulableUtilization === true);
       assert(weakIssById.G.worstLatency === 10 && weakIssById.G.worstCompletion === 20 && weakIssById.G.meetsDeadline === true);
       assert(weakIssById.SSG.worstLatency === 20 && weakIssById.SSG.worstCompletion === 25 && weakIssById.SSG.meetsDeadline === true);
-      assert(weakIssById.CP.worstLatency === 25 && weakIssById.CP.worstCompletion === 35 && weakIssById.CP.meetsDeadline === true);
+      assert(weakIssById.CP.worstLatency === 15 && weakIssById.CP.worstCompletion === 25 && weakIssById.CP.meetsDeadline === true);
       assert(weakIss.allMeetDeadlines === true);
 
       const strongIss = computeIsrBudgets(iss, { mode: 'strong' });
@@ -1372,6 +1408,225 @@
         ]
       });
       assert(fs.falseSharingEvents === 2 && fs.misses === 3 && fs.invalidations === 2);
+    });
+
+    test('H6: evalPhysicalVtc & checkVtcAgainstDiscipline validate physical curves against thresholds', () => {
+      const lecPass = checkVtcAgainstDiscipline('cmos_lec', { VOL: 0.5, VIL: 1.0, VIH: 3.0, VOH: 3.5 });
+      assert(lecPass.passes === true && lecPass.violations.length === 0);
+      assert(lecPass.voutAtVil >= 3.5 && lecPass.voutAtVih <= 0.5);
+
+      const unsolvedFail = checkVtcAgainstDiscipline('cmos_lec', { VOL: 0.1, VIL: 0.8, VIH: 4.2, VOH: 4.6 });
+      assert(unsolvedFail.passes === false && unsolvedFail.violations.length >= 1);
+
+      const sharp = evalPhysicalVtc(2.5, 'cmos_sharp');
+      assert(Math.abs(sharp.vout - 2.5) < 1e-6 && Math.abs(sharp.gain - (-5)) < 1e-6);
+      assert(checkVtcAgainstDiscipline('cmos_sharp', { VOL: 0.5, VIL: 1.5, VIH: 3.5, VOH: 4.5 }).passes === true);
+
+      const weakCurve = evalPhysicalVtc(2.5, 'linear_weak');
+      assert(Math.abs(weakCurve.vout - 2.5) < 1e-6 && Math.abs(weakCurve.gain - (-0.6)) < 1e-6);
+      const weakFail = checkVtcAgainstDiscipline('linear_weak', { VOL: 0.5, VIL: 1.5, VIH: 3.5, VOH: 4.5 });
+      assert(weakFail.passes === false && weakFail.violations.length >= 2);
+    });
+
+    test('H10 logic: simulateAnalogChain, solveMinimalSop3, and solveMux4Input', () => {
+      const analog = simulateAnalogChain({ vin0: 0.4, stages: 4, noiseSequence: [0.4, 0.4, 0.4, 0.4] });
+      assert(Math.abs(analog.finalVoltage - 2.0) < 1e-9);
+      assert(analog.finalBand === 'FORBIDDEN' && analog.stayedValid === false);
+
+      assert(solveMux4Input(0, 0) === '0' && solveMux4Input(1, 1) === '1');
+      assert(solveMux4Input(0, 1) === 'C' && solveMux4Input(1, 0) === "C'");
+
+      const xor3 = solveMinimalSop3([0, 1, 1, 0, 1, 0, 0, 1]);
+      assert(xor3.minterms.length === 4 && xor3.literals === 12);
+      const maj3 = solveMinimalSop3([0, 0, 0, 1, 0, 1, 1, 1], ['A', 'B', 'C']);
+      assert(maj3.literals === 6 && maj3.latex.includes('AB') && maj3.latex.includes('BC') && maj3.latex.includes('AC'));
+    });
+
+    test('H10 timing: D-segments, register/latch traces, unpipelined delay, and stage breakdown', () => {
+      const dClean = buildDSegments('step_rise', 2.0);
+      assert(sampleSegsAt(dClean, 1.0) === 0 && sampleSegsAt(dClean, 2.5) === 1);
+      assert(getDTransitions(dClean).length === 1 && getDTransitions(dClean)[0].t === 2.0);
+
+      const regOk = computeRegisterTrace(dClean);
+      assert(regOk.violations.length === 0 && sampleSegsAt(regOk.qSegs, 6.0) === 1);
+
+      const regViol = computeRegisterTrace(buildDSegments('step_rise', 3.25));
+      assert(regViol.violations.length === 1 && regViol.violations[0].kind === 'Setup');
+
+      const latchLeak = computeLatchTrace(buildDSegments('pulse', 4.25));
+      assert(latchLeak.violations.length === 0 && sampleSegsAt(latchLeak.qSegs, 5.5) === 1);
+      assert(sampleSegsAt(latchLeak.qSegs, 9.0) === 0);
+
+      const dag = {
+        inputs: ['X'],
+        outputs: ['Y'],
+        nodes: [
+          { id: 'X', kind: 'io', delay: 0 },
+          { id: 'F', kind: 'comb', delay: 15 },
+          { id: 'G', kind: 'comb', delay: 20 },
+          { id: 'H', kind: 'comb', delay: 25 },
+          { id: 'Y', kind: 'io', delay: 0 }
+        ],
+        edges: [
+          { from: 'X', to: 'F' },
+          { from: 'X', to: 'G' },
+          { from: 'F', to: 'H' },
+          { from: 'G', to: 'H' },
+          { from: 'H', to: 'Y' }
+        ]
+      };
+      assert(computeUnpipelinedDelay(dag) === 45);
+      const brk = computeStageBreakdown(dag, new Set(['F->H', 'G->H', 'H->Y']), 2);
+      assert(brk.stageDelays.join(',') === '20,25' && brk.unregisteredOutputs.length === 0);
+    });
+
+    test('H11: computeMultPartialProducts & computeMultiplierMetrics match c8s1v4/c8s1v5', () => {
+      const u = computeMultPartialProducts({ a: 11, b: 13, width: 4, signed: false });
+      assert(u.product === 143 && u.matches === true && u.numPartialProducts === 4);
+      assert(u.numAndGates === 16 && u.numNandGates === 0 && u.constants.length === 0);
+
+      const signedPairs = [
+        [-3, -2],
+        [-8, -8],
+        [-8, 7],
+        [7, -5],
+        [0, -4],
+        [5, 3]
+      ];
+      signedPairs.forEach(([a, b]) => {
+        const s = computeMultPartialProducts({ a, b, width: 4, signed: true });
+        assert(s.matches === true && s.product === a * b, `Signed mult failed for ${a} * ${b}`);
+        assert(s.numNandGates === 6 && s.constants.length === 2);
+      });
+
+      const comb = computeMultiplierMetrics({ width: 16, arch: 'comb-array' });
+      const pipe = computeMultiplierMetrics({ width: 16, arch: 'pipelined-csa' });
+      const seq = computeMultiplierMetrics({ width: 16, arch: 'seq-csa' });
+      assert(comb.latencyOrder === 'Theta(N)' && comb.throughputOrder === 'Theta(1/N)' && comb.areaOrder === 'Theta(N^2)');
+      assert(pipe.latencyOrder === 'Theta(N)' && pipe.throughputOrder === 'Theta(1)' && pipe.areaOrder === 'Theta(N^2)');
+      assert(seq.latencyOrder === 'Theta(N)' && seq.throughputOrder === 'Theta(1/N)' && seq.areaOrder === 'Theta(N)');
+      assert(pipe.throughput > comb.throughput && seq.area < comb.area);
+    });
+
+    test('H12: simulateHandshakeTrace models sync, async-4phase, and fork-join per c7s1v5', () => {
+      const sync = simulateHandshakeTrace({ mode: 'sync', delayB: 2 });
+      assert(sync.signals.map((s) => s.name).join(',') === 'CLK,HERE-IS-X,GOT-X');
+      assert(sync.transferTime === 5 && sync.phases.length === 3);
+
+      const async4 = simulateHandshakeTrace({ mode: 'async-4phase', delayB: 2 });
+      assert(async4.signals.map((s) => s.name).join(',') === 'HERE-IS-X,GOT-X');
+      assert(async4.phases.length === 4 && async4.transferTime === 3);
+
+      const fj = simulateHandshakeTrace({ mode: 'fork-join', delayB: 2, delayC: 4 });
+      assert(fj.signals.map((s) => s.name).join(',') === 'HERE-IS-X,B_GOT-X,C_GOT-X,JOIN_GOT-X');
+      assert(fj.transferTime === 6 && fj.phases.length === 5);
+    });
+
+    test('H7 & H14 L15: stale load-use, branch policies, and downstream-wins stage faults/IRQs', () => {
+      const corrupt = analyzePipelineHazards(['LD(R1, 0, R2)', 'ADD(R2, R3, R4)'], {
+        bypass: true,
+        loadUseStall: false
+      });
+      assert(corrupt.corruptCycles === 1 && corrupt.stallCycles === 0);
+      assert(corrupt.hazards.some((h) => h.type === 'LOAD_USE_HAZARD_CORRUPT' && h.resolvedBy === 'STALE_LOAD_DATA'));
+      assert(corrupt.rows[1].cells.some((c) => c.kind === 'err' && c.text === 'STALE'));
+
+      const loop3 = ['ADDC(R3, -1, R3)', 'MUL(R1, R3, R1)', 'BNE(R3, loop, R31) // not taken'];
+      const alwaysStall = analyzePipelineHazards(loop3, { bypass: true, branchPolicy: 'always-stall' });
+      assert(alwaysStall.flushCycles === 1 && Math.abs(alwaysStall.cpi - 4 / 3) < 1e-9);
+
+      const delaySlot = analyzePipelineHazards(
+        ['BNE(R3, loop, R31) // taken', 'MUL(R1, R3, R1)'],
+        { bypass: true, branchPolicy: 'delay-slot' }
+      );
+      assert(delaySlot.flushCycles === 0 && Math.abs(delaySlot.cpi - 1.0) < 1e-9);
+
+      const faultParsed = parsePipeInstr('LD(R1, 0, R2) // fault:MEM');
+      assert(faultParsed.faultStage === 'MEM');
+
+      const simultaneous = analyzePipelineHazards([
+        'LD(R1, 0, R2) // fault:MEM',
+        'ADDC(R3, 1, R4)',
+        'ILLOP // fault:RF',
+        'SUB(R5, R6, R7)'
+      ]);
+      assert(simultaneous.exceptions.length === 1);
+      assert(simultaneous.exceptions[0].stage === 'MEM' && simultaneous.exceptions[0].instrIndex === 0);
+      assert(simultaneous.exceptions[0].overridden.some((o) => o.stage === 'RF' && o.instrIndex === 2));
+      assert(simultaneous.rows[0].cells.some((c) => c.kind === 'kernel' && c.text === 'BNE→XP'));
+
+      const irqRun = analyzePipelineHazards(['ADD(R1, R2, R3)', 'SUB(R4, R5, R6) // irq:C2', 'OR(R7, R8, R9)']);
+      assert(irqRun.exceptions.length === 1 && irqRun.exceptions[0].kind === 'IRQ' && irqRun.exceptions[0].stage === 'IF');
+      assert(irqRun.rows[1].cells.some((c) => c.kind === 'err' && c.text === 'IRQ!'));
+      assert(irqRun.rows[1].cells.some((c) => c.kind === 'kernel' && c.text === 'BNE→XP'));
+    });
+
+    test('H10 memory & beta: priority assignment, bottleneck finder, comments & symbols', () => {
+      const edTasks = assignEarliestDeadlinePriorities([
+        { id: 'A', serviceTime: 5, deadline: 30, priority: 1 },
+        { id: 'B', serviceTime: 4, deadline: 10, priority: 1 },
+        { id: 'C', serviceTime: 6, deadline: 20, priority: 1 }
+      ]);
+      const priMap = Object.fromEntries(edTasks.map((t) => [t.id, t.priority]));
+      assert(priMap.B > priMap.C && priMap.C > priMap.A);
+      assert(findBottleneckTaskId(computeIsrBudgets(edTasks, { mode: 'weak' }), null, 'C') === 'C');
+
+      assert(stripBetaComment('loop: ADD(R1, R2, R3) // sum') === 'loop: ADD(R1, R2, R3)');
+      assert(stripBetaComment('| full comment') === '');
+      const syms = extractAsmSymbols(['N = 12', 'loop: BNE(R1, loop, R31) // branch']);
+      assert(syms[0].symdef === 'N' && syms[1].labels[0] === 'loop');
+      assert(syms[1].referencedIds.includes('BNE') && syms[1].referencedIds.includes('loop'));
+    });
+
+    test('H13 beta: compileStatementTemplate & multi-pass stepCfgOptimization', () => {
+      const arr = compileStatementTemplate('array');
+      assert(arr.ok === true && arr.betaAsm.some((l) => l.includes('MULC')));
+      assert(compileStatementTemplate('while-2br').branchesPerIter === 2);
+      assert(compileStatementTemplate('while-1br').branchesPerIter === 1);
+      const peep = compileStatementTemplate('peephole');
+      assert(peep.savedInstructions === 1 && peep.betaAsm.some((l) => l.includes('SUBC')));
+      const err = compileStatementTemplate('type-error');
+      assert(err.ok === false && err.phase === 'SEMANTIC_TYPE_CHECK');
+
+      let cfg = createInitialCfgState();
+      for (let i = 0; i < 20 && !cfg.done; i++) {
+        cfg = stepCfgOptimization(cfg);
+      }
+      assert(cfg.done === true);
+      assert(!cfg.blocks.some((b) => b.id === 'B2'));
+      const b1 = cfg.blocks.find((b) => b.id === 'B1');
+      assert(b1 && b1.stmts.length === 1 && b1.stmts[0].lhs === 'Z' && b1.stmts[0].expr === '14');
+    });
+
+    test('H9 & H14 concurrency: tree diameter, wires, serial links, pipeline limit, ILP, and SIMD', () => {
+      assert(computeTopologyMetrics({ topology: 'tree', nodes: 4 }).worstHops === 3);
+      assert(computeTopologyMetrics({ topology: 'tree', nodes: 8 }).worstHops === 5);
+      assert(computeTopologyMetrics({ topology: 'tree', nodes: 12 }).worstHops === 6);
+      assert(computeTopologyMetrics({ topology: 'tree', nodes: 16 }).worstHops === 7);
+
+      const matched = computeWirePropagation({ lengthCm: 36, speedCmPerNs: 18, z0: 50, rTerm: 50 });
+      assert(matched.flightTimeNs === 2 && matched.gamma === 0 && matched.matched === true && matched.echoDecayBounces === 0);
+      const openLine = computeWirePropagation({ lengthCm: 18, z0: 50, rTerm: Infinity });
+      assert(openLine.gamma === 1 && openLine.echoDecayBounces === Infinity);
+
+      const pcie8 = computeSerialLinkRate({ lanes: 8, rawGbps: 5, codingEfficiency: 0.8 });
+      assert(pcie8.rawTotalGbps === 40 && pcie8.effectiveGbps === 32 && pcie8.effectiveGBps === 4);
+      assert(pcie8.maxTransitionIntervalBits === 6);
+
+      const pl = computePipelineLimit({ baseT: 10, stages: 5, overhead: 1 });
+      assert(Math.abs(pl.tClk - 3) < 1e-9 && Math.abs(pl.maxSpeedup - 10) < 1e-9);
+
+      const ilp = analyzeIlpDependencies([
+        'CMPLT(R1, R3, R2)',
+        'BF(R2, loop)',
+        'LD(R4, 0, R2)'
+      ]);
+      assert(ilp.rawCount === 1 && ilp.warCount === 1 && ilp.wawCount === 1);
+      assert(ilp.criticalPathAll === 3 && ilp.criticalPathRenamed === 2);
+      assert(ilp.maxIlpRenamed > ilp.maxIlpAll);
+
+      const simd = computeSimdSpeedup({ elements: 16, lanes: 16, scalarCyclesPerElem: 10, vectorSetupCycles: 4 });
+      assert(simd.scalarCycles === 160 && simd.vectorCycles === 4 && simd.speedup === 40);
     });
 
     const passed = results.filter((r) => r.ok).length;
